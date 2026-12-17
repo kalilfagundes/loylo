@@ -63,6 +63,17 @@ describe("programLocationsFormSchema", () => {
 		]);
 	});
 
+	it("refuses invisible characters the database cannot store", () => {
+		const result = programLocationsFormSchema.safeParse([
+			{ name: "Pi\u0000tuba", coordinates: "1, 2", message: "Hi \ud83c" },
+		]);
+
+		expect(result.error?.issues.map((issue) => issue.path)).toEqual([
+			[0, "name"],
+			[0, "message"],
+		]);
+	});
+
 	it("keeps at most 10 stores, the limit of both wallets", () => {
 		expect(
 			programLocationsFormSchema.safeParse(Array(11).fill(store)).success,
@@ -127,6 +138,17 @@ describe("defaultLocationMessage", () => {
 		expect(defaultLocationMessage("GEN Barber")).toBe("GEN Barber is nearby.");
 	});
 
+	it("counts an emoji as one character, like the form", () => {
+		const message = defaultLocationMessage(`${"a".repeat(48)}🍕`);
+
+		expect(message).toBe(`${"a".repeat(48)}🍕 is nearby.`);
+		expect(
+			programLocationsFormSchema.safeParse([
+				{ name: "Pituba", coordinates: "1, 2", message },
+			]).success,
+		).toBe(true);
+	});
+
 	it("falls back to a generic text instead of cutting the name", () => {
 		const message = defaultLocationMessage(`${"a".repeat(59)}🍕`);
 
@@ -142,12 +164,17 @@ describe("sameLocations", () => {
 		message: "Your barber is around the corner.",
 	};
 
-	it("says two lists hold the same stores whatever their key order", () => {
-		const { message, longitude, latitude, name } = pituba;
+	it("finds saved stores unchanged when the form sends them back", () => {
+		const saved = readProgramLocations(JSON.parse(JSON.stringify([pituba])));
+		const sent = programLocationsFormSchema.parse([
+			{
+				name: ` ${pituba.name} `,
+				coordinates: formatCoordinates(saved[0]),
+				message: pituba.message,
+			},
+		]);
 
-		expect(
-			sameLocations([pituba], [{ message, longitude, latitude, name }]),
-		).toBe(true);
+		expect(sameLocations(saved, sent)).toBe(true);
 	});
 
 	it("tells a changed or reordered list apart", () => {

@@ -125,6 +125,21 @@ export function defaultLocationMessage(programName: string): string {
 
 const COORDINATES_EXAMPLE = "-12.9981, -38.4561";
 
+/**
+ * Text Postgres can store: no NUL character and no half of an emoji, which
+ * the database would refuse with an unhelpful error.
+ */
+function storable(text: string): boolean {
+	return (
+		!text.includes("\u0000") &&
+		!/[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/.test(
+			text,
+		)
+	);
+}
+
+const UNSTORABLE_MESSAGE = "Remove the invisible characters from this text.";
+
 /** One row of the locations form. */
 export const programLocationFormSchema = z
 	.object({
@@ -132,7 +147,8 @@ export const programLocationFormSchema = z
 			.string()
 			.trim()
 			.min(1, "Enter a name for this store.")
-			.max(40, "Use at most 40 characters."),
+			.max(40, "Use at most 40 characters.")
+			.refine(storable, UNSTORABLE_MESSAGE),
 		coordinates: z
 			.string()
 			.refine(
@@ -143,7 +159,8 @@ export const programLocationFormSchema = z
 			.string()
 			.trim()
 			.min(1, "Enter the text shown near this store.")
-			.max(60, "Use at most 60 characters."),
+			.max(60, "Use at most 60 characters.")
+			.refine(storable, UNSTORABLE_MESSAGE),
 	})
 	.transform(({ name, coordinates, message }) => {
 		// Checked above: the coordinates are a point.

@@ -11,6 +11,7 @@ import {
 	syncGoogleLoyaltyClass,
 } from "#/features/programs/programs.server";
 import { stampImageName } from "#/features/programs/stamp-card";
+import { PROGRAM_TO_SYNC_COLUMNS } from "#/features/wallet-sync/wallet-sync";
 import {
 	type AppleWalletConfig,
 	type GoogleWalletConfig,
@@ -199,11 +200,9 @@ export async function createApplePassFile(
 
 /**
  * Creates or refreshes the member's Google Wallet object, then returns the
- * link that saves it. The class is created first if missing (Google was down
- * or not configured when the program was saved), but an existing one is left
- * alone: this program row may be older than a save happening meanwhile, and
- * only saves and their retries update the class. Both writes are idempotent,
- * so opening the link again retries after a failure.
+ * link that saves it. The class is synced first: it may be missing or stale
+ * (Google was down or not configured when the program was saved). Both
+ * writes are idempotent, so opening the link again retries after a failure.
  */
 export async function createGoogleSaveUrl(
 	supabase: Supabase,
@@ -211,9 +210,21 @@ export async function createGoogleSaveUrl(
 	config: GoogleWalletConfig,
 ): Promise<string> {
 	const { program } = pass.member;
-	const classSync = await syncGoogleLoyaltyClass(supabase, program, {
-		replace: false,
-	});
+	// The class replaces Google's: build it from the program as it is now, not
+	// as read with the pass, so a save made meanwhile is not undone.
+	const { data: current, error } = await supabase
+		.from("programs")
+		.select(PROGRAM_TO_SYNC_COLUMNS)
+		.eq("id", program.id)
+		.maybeSingle();
+	if (error) {
+		console.error(
+			"Could not read the program again",
+			error.code,
+			error.message,
+		);
+	}
+	const classSync = await syncGoogleLoyaltyClass(supabase, current ?? program);
 	if (classSync !== "synced") {
 		throw new Error(`Google Wallet class not synced (${classSync})`);
 	}

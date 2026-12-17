@@ -76,13 +76,19 @@ function ProgramLocations({ program }: { program: ProgramView }) {
 					const { changed, walletSync } = await updateLocationsFn({
 						data: { programId: program.id, locations },
 					});
+					setSyncFailed(walletSync === "failed");
 					if (!changed) {
-						toast.add({ type: "info", title: "No changes to save." });
+						toast.add({
+							type: "info",
+							title:
+								walletSync === "synced"
+									? "No changes: the cards were updated again."
+									: "No changes to save.",
+						});
 						return;
 					}
-					await router.invalidate();
-					setSyncFailed(walletSync === "failed");
 					toast.add({ type: "success", title: "Stores saved." });
+					await router.invalidate();
 				}}
 			/>
 		</>
@@ -104,7 +110,7 @@ function SyncFailedNotice({
 		setPending(true);
 		try {
 			const { walletSync } = await retryFn({ data: { programId } });
-			if (walletSync !== "failed") {
+			if (walletSync === "synced") {
 				toast.add({ type: "success", title: "Cards updated." });
 			}
 			onRetried(walletSync);

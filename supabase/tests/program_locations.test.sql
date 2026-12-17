@@ -4,7 +4,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select plan(14);
+select plan(17);
 
 insert into auth.users (id, email)
 values
@@ -132,10 +132,28 @@ select throws_ok(
   'a name starting with a space is refused: the app saves it trimmed'
 );
 
+select lives_ok(
+  $$ select pg_temp.save_locations(jsonb_build_array(
+    pg_temp.store('{"name": "A", "message": "B"}'),
+    pg_temp.store(jsonb_build_object('name', E'Main\nstreet', 'message', 'Two  spaces inside')),
+    pg_temp.store(jsonb_build_object('name', repeat('🍕', 40), 'message', repeat('é', 60)))
+  )) $$,
+  'one-character, multi-line and 40-emoji texts are saved, as the app accepts them'
+);
+
+select is(
+  (select jsonb_array_length(locations) from public.programs where id = '10000000-0000-0000-0000-000000000001'),
+  3,
+  'the three stores are saved'
+);
+
 set local role authenticated;
 set local request.jwt.claims = '{"sub": "00000000-0000-0000-0000-000000000002", "role": "authenticated"}';
 
-select pg_temp.save_locations('[]');
+select lives_ok(
+  $$ select pg_temp.save_locations('[]') $$,
+  'a team member who is not an admin can try to change the stores'
+);
 
 reset role;
 

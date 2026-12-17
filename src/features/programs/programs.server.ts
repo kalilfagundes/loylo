@@ -346,8 +346,6 @@ export async function removeOwnerImages(
 /**
  * Creates or updates the program's Google Wallet class. Never throws: the
  * program is saved either way, and saving it again retries the sync.
- * With `replace: false`, an existing class is left as it is: a caller holding
- * a row read earlier must not overwrite a newer class.
  */
 export async function syncGoogleLoyaltyClass(
 	supabase: Supabase,
@@ -361,7 +359,6 @@ export async function syncGoogleLoyaltyClass(
 		| "stamp_reward"
 		| "locations"
 	>,
-	{ replace = true }: { replace?: boolean } = {},
 ): Promise<WalletSyncResult> {
 	const config = getOptionalGoogleWalletConfig();
 	if (!config || !row.logo_path) {
@@ -380,10 +377,9 @@ export async function syncGoogleLoyaltyClass(
 			},
 			config,
 		);
-		const client = createGoogleWalletClient(config.serviceAccount);
-		await (replace
-			? client.upsertLoyaltyClass(loyaltyClass)
-			: client.insertLoyaltyClass(loyaltyClass));
+		await createGoogleWalletClient(config.serviceAccount).upsertLoyaltyClass(
+			loyaltyClass,
+		);
 		return "synced";
 	} catch (error) {
 		console.error("Google Wallet class sync failed", row.id, error);

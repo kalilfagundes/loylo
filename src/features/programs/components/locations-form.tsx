@@ -79,6 +79,8 @@ export function LocationsForm({
 	const [errors, setErrors] = useState<Record<string, RowErrors>>({});
 	const [formError, setFormError] = useState<string | null>(null);
 	const [pending, setPending] = useState(false);
+	// Rows waiting for the browser's location: saving now would lose it.
+	const [locatingRows, setLocatingRows] = useState<string[]>([]);
 	const addedRows = useRef(0);
 
 	// By key: a location read by the browser may arrive after rows moved.
@@ -98,6 +100,15 @@ export function LocationsForm({
 	function removeRow(key: string) {
 		setRows((current) => current.filter((row) => row.key !== key));
 		setErrors(({ [key]: _removed, ...others }) => others);
+		setLocatingRows((current) => current.filter((rowKey) => rowKey !== key));
+	}
+
+	function setLocating(key: string, locating: boolean) {
+		setLocatingRows((current) =>
+			locating
+				? [...current.filter((rowKey) => rowKey !== key), key]
+				: current.filter((rowKey) => rowKey !== key),
+		);
 	}
 
 	async function handleSubmit(event: FormEvent) {
@@ -148,6 +159,9 @@ export function LocationsForm({
 									row={row}
 									errors={errors[row.key] ?? {}}
 									onChange={(changes) => updateRow(row.key, changes)}
+									onLocatingChange={(locating) =>
+										setLocating(row.key, locating)
+									}
 									onRemove={() => removeRow(row.key)}
 								/>
 							</li>
@@ -167,7 +181,9 @@ export function LocationsForm({
 					>
 						Add a store
 					</Button>
-					<Button type="submit">{pending ? "Saving…" : "Save stores"}</Button>
+					<Button type="submit" disabled={locatingRows.length > 0}>
+						{pending ? "Saving…" : "Save stores"}
+					</Button>
 				</div>
 				{rows.length >= MAX_PROGRAM_LOCATIONS ? (
 					<p className="text-muted-foreground text-sm">
@@ -184,15 +200,22 @@ function LocationFields({
 	row,
 	errors,
 	onChange,
+	onLocatingChange,
 	onRemove,
 }: {
 	index: number;
 	row: Row;
 	errors: RowErrors;
 	onChange: (changes: Partial<ProgramLocationFormRow>) => void;
+	onLocatingChange: (locating: boolean) => void;
 	onRemove: () => void;
 }) {
-	const [locating, setLocating] = useState(false);
+	const [locating, setLocatingState] = useState(false);
+
+	function setLocating(value: boolean) {
+		setLocatingState(value);
+		onLocatingChange(value);
+	}
 	const [locateError, setLocateError] = useState<string | null>(null);
 	const [accuracy, setAccuracy] = useState<number | null>(null);
 	const point = parseCoordinates(row.coordinates);

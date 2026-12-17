@@ -28,10 +28,7 @@ import {
 	uploadProgramImages,
 } from "#/features/programs/programs.server";
 import { requireProgramAdmin } from "#/features/team/team.server";
-import {
-	PROGRAM_TO_SYNC_COLUMNS,
-	type WalletSyncResult,
-} from "#/features/wallet-sync/wallet-sync";
+import { PROGRAM_TO_SYNC_COLUMNS } from "#/features/wallet-sync/wallet-sync";
 import {
 	syncProgramLocationsToWallets,
 	syncProgramWallets,
@@ -337,8 +334,8 @@ async function readProgramToSync(
 /**
  * Saves the program's stores, then updates every pass: Apple devices
  * download them again, and the Google class carries them. Unchanged stores
- * are neither saved nor synced. A sync failure keeps the stores saved:
- * `retryProgramLocationsSync` retries it.
+ * are not saved again, but still synced: saving again retries a failed sync,
+ * like `retryProgramLocationsSync`.
  */
 export const updateProgramLocations = createServerFn({ method: "POST" })
 	.middleware([authMiddleware])
@@ -355,7 +352,14 @@ export const updateProgramLocations = createServerFn({ method: "POST" })
 			"save the stores",
 		);
 		if (sameLocations(readProgramLocations(current.locations), locations)) {
-			return { changed: false, walletSync: "skipped" as WalletSyncResult };
+			// No new `updated_at`: devices already up to date download nothing.
+			return {
+				changed: false,
+				walletSync: await syncProgramLocationsToWallets(
+					context.supabase,
+					current,
+				),
+			};
 		}
 		const { data: row, error } = await context.supabase
 			.from("programs")

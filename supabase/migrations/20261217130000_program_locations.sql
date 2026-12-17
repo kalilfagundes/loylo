@@ -8,6 +8,8 @@ returns boolean
 language sql
 immutable
 set search_path = ''
+-- The regex below is written with backslash escapes.
+set standard_conforming_strings = on
 as $$
   select jsonb_typeof(locations) = 'array'
     and jsonb_array_length(locations) <= 10
