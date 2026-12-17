@@ -30,11 +30,12 @@ export type ProgramToSync = Pick<
 	| "kind"
 	| "stamp_reward"
 	| "stamp_images_path"
+	| "locations"
 >;
 
 /** The program columns to select for a `ProgramToSync`. */
 export const PROGRAM_TO_SYNC_COLUMNS =
-	"id, name, background_color, logo_path, wallet_message, kind, stamp_reward, stamp_images_path" as const;
+	"id, name, background_color, logo_path, wallet_message, kind, stamp_reward, stamp_images_path, locations" as const;
 
 /**
  * How one wallet (Apple, Google) brings the passes it holds up to date.

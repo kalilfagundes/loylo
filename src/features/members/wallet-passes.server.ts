@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import type { WalletProvider } from "#/features/members/members.schemas";
 import { toPassBalance } from "#/features/members/pass-balance";
+import { programLocationsSchema } from "#/features/programs/program-locations";
 import type { ProgramImageName } from "#/features/programs/programs.schemas";
 import {
 	downloadProgramImage,
@@ -79,7 +80,7 @@ function secretsMatch(actual: string, expected: string): boolean {
 }
 
 const PASS_COLUMNS =
-	"id, serial_number, authentication_token, created_at, member:members!inner(first_name, last_name, points, stamps, updated_at, program:programs!inner(id, name, background_color, logo_path, wallet_message, updated_at, kind, stamp_reward, stamp_images_path))" as const;
+	"id, serial_number, authentication_token, created_at, member:members!inner(first_name, last_name, points, stamps, updated_at, program:programs!inner(id, name, background_color, logo_path, wallet_message, updated_at, kind, stamp_reward, stamp_images_path, locations))" as const;
 
 /**
  * The pass with this serial number, or `null` when it does not exist or the
@@ -183,6 +184,7 @@ export async function createApplePassFile(
 				backgroundColor: program.background_color,
 				message: program.wallet_message,
 				stampReward: program.stamp_reward,
+				locations: programLocationsSchema.parse(program.locations),
 			},
 			member: { name: memberName(pass), balance },
 			pass: {

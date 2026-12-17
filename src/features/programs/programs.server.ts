@@ -1,6 +1,10 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import {
+	type ProgramLocation,
+	programLocationsSchema,
+} from "#/features/programs/program-locations";
+import {
 	MAX_PROGRAM_IMAGE_BYTES,
 	PROGRAM_IMAGE_NAMES,
 	PROGRAM_IMAGES,
@@ -35,6 +39,7 @@ type ProgramRow = Pick<
 	| "stamp_reward"
 	| "stamp_icon"
 	| "stamp_images_path"
+	| "locations"
 >;
 export type ProgramImages = Record<ProgramImageName, Uint8Array<ArrayBuffer>>;
 /** The stamp card images, by file name (`stamps-0.png` to `stamps-10.png`). */
@@ -44,7 +49,7 @@ const BUCKET = "program-assets";
 const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 
 export const PROGRAM_COLUMNS =
-	"id, name, background_color, initial_points, logo_path, wallet_message, created_at, kind, initial_stamps, stamp_reward, stamp_icon, stamp_images_path" as const;
+	"id, name, background_color, initial_points, logo_path, wallet_message, created_at, kind, initial_stamps, stamp_reward, stamp_icon, stamp_images_path, locations" as const;
 
 /**
  * With the team row of the signed-in user: filter it on
@@ -70,6 +75,8 @@ export interface ProgramView {
 	/** What a full stamp card gives. */
 	stampReward: string | null;
 	stampIcon: StampIcon | null;
+	/** Stores where wallets show the passes. */
+	locations: ProgramLocation[];
 }
 
 function imageUrl(supabase: Supabase, folder: string, name: string) {
@@ -96,6 +103,7 @@ export function toProgramView(
 		stampReward: row.stamp_reward,
 		// An icon removed from the catalog shows as none: the form asks again.
 		stampIcon: stampIconSchema.safeParse(row.stamp_icon).data ?? null,
+		locations: programLocationsSchema.parse(row.locations),
 	};
 }
 
@@ -349,6 +357,7 @@ export async function syncGoogleLoyaltyClass(
 		| "logo_path"
 		| "wallet_message"
 		| "stamp_reward"
+		| "locations"
 	>,
 ): Promise<WalletSyncResult> {
 	const config = getOptionalGoogleWalletConfig();
@@ -364,6 +373,7 @@ export async function syncGoogleLoyaltyClass(
 				logoUrl: imageUrl(supabase, row.logo_path, "google-logo.png"),
 				message: row.wallet_message,
 				stampReward: row.stamp_reward,
+				locations: programLocationsSchema.parse(row.locations),
 			},
 			config,
 		);

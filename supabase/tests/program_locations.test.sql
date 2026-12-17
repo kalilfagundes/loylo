@@ -1,0 +1,102 @@
+-- The stores of a program, where wallets show its passes.
+-- Run with `bunx supabase test db`.
+begin;
+
+create extension if not exists pgtap with schema extensions;
+
+select plan(9);
+
+insert into auth.users (id, email)
+values ('00000000-0000-0000-0000-000000000001', 'owner@example.com');
+
+insert into public.programs (id, owner_id, name, background_color)
+values (
+  '10000000-0000-0000-0000-000000000001',
+  '00000000-0000-0000-0000-000000000001', 'Corner Café', '#0f766e'
+);
+
+-- Saves `locations` on the program, as its owner does from the dashboard.
+create function pg_temp.save_locations(locations jsonb)
+returns void
+language sql
+as $$
+  update public.programs set locations = save_locations.locations
+  where id = '10000000-0000-0000-0000-000000000001';
+$$;
+
+-- A valid store, with `changes` applied to it.
+create function pg_temp.store(changes jsonb default '{}')
+returns jsonb
+language sql
+as $$
+  select jsonb_build_object(
+    'name', 'Main street',
+    'latitude', 48.8566,
+    'longitude', 2.3522,
+    'message', 'Your coffee is around the corner.'
+  ) || changes;
+$$;
+
+select is(
+  (select locations from public.programs where id = '10000000-0000-0000-0000-000000000001'),
+  '[]'::jsonb,
+  'a new program has no stores'
+);
+
+set local role authenticated;
+set local request.jwt.claims = '{"sub": "00000000-0000-0000-0000-000000000001", "role": "authenticated"}';
+
+select lives_ok(
+  $$ select pg_temp.save_locations(jsonb_build_array(pg_temp.store())) $$,
+  'the owner saves a store'
+);
+
+reset role;
+
+select is(
+  (select locations -> 0 ->> 'message' from public.programs where id = '10000000-0000-0000-0000-000000000001'),
+  'Your coffee is around the corner.',
+  'the store is saved with its message'
+);
+
+select lives_ok(
+  $$ select pg_temp.save_locations(
+    (select jsonb_agg(pg_temp.store()) from generate_series(1, 10))
+  ) $$,
+  'a program has up to 10 stores'
+);
+
+select throws_ok(
+  $$ select pg_temp.save_locations(
+    (select jsonb_agg(pg_temp.store()) from generate_series(1, 11))
+  ) $$,
+  '23514', null,
+  'wallets take at most 10 stores'
+);
+
+select throws_ok(
+  $$ select pg_temp.save_locations(jsonb_build_array(pg_temp.store('{"latitude": 91}'))) $$,
+  '23514', null,
+  'a latitude off the globe is refused'
+);
+
+select throws_ok(
+  $$ select pg_temp.save_locations(jsonb_build_array(pg_temp.store('{"message": ""}'))) $$,
+  '23514', null,
+  'every store has a message'
+);
+
+select throws_ok(
+  $$ select pg_temp.save_locations(jsonb_build_array(pg_temp.store() - 'longitude')) $$,
+  '23514', null,
+  'every store has its coordinates'
+);
+
+select throws_ok(
+  $$ select pg_temp.save_locations('{"name": "Main street"}') $$,
+  '23514', null,
+  'the stores are a list'
+);
+
+select * from finish();
+rollback;

@@ -29,6 +29,7 @@ import { Route as AuthedProgramsProgramIdRouteImport } from './routes/_authed/pr
 import { Route as AuthedProgramsNewRouteImport } from './routes/_authed/programs/new'
 import { Route as ApiGoogleCallbackRouteImport } from './routes/api/google/callback'
 import { Route as AuthedProgramsProgramIdIndexRouteImport } from './routes/_authed/programs/$programId/index'
+import { Route as AuthedProgramsProgramIdLocationsRouteImport } from './routes/_authed/programs/$programId/locations'
 import { Route as AuthedProgramsProgramIdNotificationsRouteImport } from './routes/_authed/programs/$programId/notifications'
 import { Route as AuthedProgramsProgramIdScanRouteImport } from './routes/_authed/programs/$programId/scan'
 import { Route as AuthedProgramsProgramIdSettingsRouteImport } from './routes/_authed/programs/$programId/settings'
@@ -143,6 +144,12 @@ const AuthedProgramsProgramIdIndexRoute =
     path: '/',
     getParentRoute: () => AuthedProgramsProgramIdRoute,
   } as any)
+const AuthedProgramsProgramIdLocationsRoute =
+  AuthedProgramsProgramIdLocationsRouteImport.update({
+    id: '/locations',
+    path: '/locations',
+    getParentRoute: () => AuthedProgramsProgramIdRoute,
+  } as any)
 const AuthedProgramsProgramIdNotificationsRoute =
   AuthedProgramsProgramIdNotificationsRouteImport.update({
     id: '/notifications',
@@ -249,6 +256,7 @@ export interface FileRoutesByFullPath {
   '/programs/$programId': typeof AuthedProgramsProgramIdRouteWithChildren
   '/programs/new': typeof AuthedProgramsNewRoute
   '/api/google/callback': typeof ApiGoogleCallbackRoute
+  '/programs/$programId/locations': typeof AuthedProgramsProgramIdLocationsRoute
   '/programs/$programId/notifications': typeof AuthedProgramsProgramIdNotificationsRoute
   '/programs/$programId/scan': typeof AuthedProgramsProgramIdScanRoute
   '/programs/$programId/settings': typeof AuthedProgramsProgramIdSettingsRoute
@@ -282,6 +290,7 @@ export interface FileRoutesByTo {
   '/blog': typeof BlogIndexRoute
   '/programs/new': typeof AuthedProgramsNewRoute
   '/api/google/callback': typeof ApiGoogleCallbackRoute
+  '/programs/$programId/locations': typeof AuthedProgramsProgramIdLocationsRoute
   '/programs/$programId/notifications': typeof AuthedProgramsProgramIdNotificationsRoute
   '/programs/$programId/scan': typeof AuthedProgramsProgramIdScanRoute
   '/programs/$programId/settings': typeof AuthedProgramsProgramIdSettingsRoute
@@ -319,6 +328,7 @@ export interface FileRoutesById {
   '/_authed/programs/$programId': typeof AuthedProgramsProgramIdRouteWithChildren
   '/_authed/programs/new': typeof AuthedProgramsNewRoute
   '/api/google/callback': typeof ApiGoogleCallbackRoute
+  '/_authed/programs/$programId/locations': typeof AuthedProgramsProgramIdLocationsRoute
   '/_authed/programs/$programId/notifications': typeof AuthedProgramsProgramIdNotificationsRoute
   '/_authed/programs/$programId/scan': typeof AuthedProgramsProgramIdScanRoute
   '/_authed/programs/$programId/settings': typeof AuthedProgramsProgramIdSettingsRoute
@@ -355,6 +365,7 @@ export interface FileRouteTypes {
     | '/programs/$programId'
     | '/programs/new'
     | '/api/google/callback'
+    | '/programs/$programId/locations'
     | '/programs/$programId/notifications'
     | '/programs/$programId/scan'
     | '/programs/$programId/settings'
@@ -388,6 +399,7 @@ export interface FileRouteTypes {
     | '/blog'
     | '/programs/new'
     | '/api/google/callback'
+    | '/programs/$programId/locations'
     | '/programs/$programId/notifications'
     | '/programs/$programId/scan'
     | '/programs/$programId/settings'
@@ -424,6 +436,7 @@ export interface FileRouteTypes {
     | '/_authed/programs/$programId'
     | '/_authed/programs/new'
     | '/api/google/callback'
+    | '/_authed/programs/$programId/locations'
     | '/_authed/programs/$programId/notifications'
     | '/_authed/programs/$programId/scan'
     | '/_authed/programs/$programId/settings'
@@ -603,6 +616,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedProgramsProgramIdIndexRouteImport
       parentRoute: typeof AuthedProgramsProgramIdRoute
     }
+    '/_authed/programs/$programId/locations': {
+      id: '/_authed/programs/$programId/locations'
+      path: '/locations'
+      fullPath: '/programs/$programId/locations'
+      preLoaderRoute: typeof AuthedProgramsProgramIdLocationsRouteImport
+      parentRoute: typeof AuthedProgramsProgramIdRoute
+    }
     '/_authed/programs/$programId/notifications': {
       id: '/_authed/programs/$programId/notifications'
       path: '/notifications'
@@ -705,6 +725,7 @@ declare module '@tanstack/react-router' {
 }
 
 interface AuthedProgramsProgramIdRouteChildren {
+  AuthedProgramsProgramIdLocationsRoute: typeof AuthedProgramsProgramIdLocationsRoute
   AuthedProgramsProgramIdNotificationsRoute: typeof AuthedProgramsProgramIdNotificationsRoute
   AuthedProgramsProgramIdScanRoute: typeof AuthedProgramsProgramIdScanRoute
   AuthedProgramsProgramIdSettingsRoute: typeof AuthedProgramsProgramIdSettingsRoute
@@ -718,6 +739,8 @@ interface AuthedProgramsProgramIdRouteChildren {
 
 const AuthedProgramsProgramIdRouteChildren: AuthedProgramsProgramIdRouteChildren =
   {
+    AuthedProgramsProgramIdLocationsRoute:
+      AuthedProgramsProgramIdLocationsRoute,
     AuthedProgramsProgramIdNotificationsRoute:
       AuthedProgramsProgramIdNotificationsRoute,
     AuthedProgramsProgramIdScanRoute: AuthedProgramsProgramIdScanRoute,

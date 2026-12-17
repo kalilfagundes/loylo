@@ -3,6 +3,10 @@ import { createServerFn } from "@tanstack/react-start";
 
 import { authMiddleware } from "#/features/auth/auth.middleware";
 import {
+	programLocationsFormSchema,
+	programLocationsSchema,
+} from "#/features/programs/program-locations";
+import {
 	PROGRAM_FIELD_NAMES,
 	type ProgramFields,
 	programFieldsSchema,
@@ -299,4 +303,36 @@ export const retryProgramWalletSync = createServerFn({ method: "POST" })
 			throw notFound();
 		}
 		return { walletSync: await syncProgramWallets(context.supabase, row) };
+	});
+
+/**
+ * Saves the program's stores, then updates every pass: Apple devices
+ * download them again, Google passes follow their class. A sync failure
+ * keeps the stores saved; saving again retries it.
+ */
+export const updateProgramLocations = createServerFn({ method: "POST" })
+	.middleware([authMiddleware])
+	.validator((data: unknown) =>
+		programIdSchema
+			.extend({ locations: programLocationsFormSchema })
+			.parse(data),
+	)
+	.handler(async ({ data: { programId, locations }, context }) => {
+		await requireProgramAdmin(context.supabase, programId, context.userId);
+		const { data: row, error } = await context.supabase
+			.from("programs")
+			.update({ locations })
+			.eq("id", programId)
+			.select(PROGRAM_TO_SYNC_COLUMNS)
+			.maybeSingle();
+		if (error) {
+			throw databaseError("save the stores", error);
+		}
+		if (!row) {
+			throw notFound();
+		}
+		return {
+			locations: programLocationsSchema.parse(row.locations),
+			walletSync: await syncProgramWallets(context.supabase, row),
+		};
 	});
