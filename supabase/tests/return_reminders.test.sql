@@ -5,7 +5,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select plan(32);
+select plan(33);
 
 insert into auth.users (id, email)
 values
@@ -61,7 +61,8 @@ begin
   foreach provider in array member.providers loop
     insert into public.wallet_passes (member_id, provider, installed_at, reminder_field)
     values (
-      member.id, provider, case when member.installed then now() end,
+      member.id, provider,
+      case when member.installed then now() - make_interval(days => member.days) end,
       provider = 'apple' and member.fresh
     )
     returning wallet_passes.id into pass_id;
@@ -204,6 +205,15 @@ select results_eq(
   $$ select member_id, apple_pass_ids, cardinality(google_pass_ids) from public.claim_due_reminders(40) $$,
   $$ values ('20000000-0000-0000-0000-000000000008'::uuid, '{}'::uuid[], 1) $$,
   'a member with only a Google pass has no Apple passes to notify'
+);
+
+select pg_temp.member('20000000-0000-0000-0000-000000000009', '10000000-0000-0000-0000-000000000001', 60, '{google}');
+update public.wallet_passes set installed_at = now()
+where member_id = '20000000-0000-0000-0000-000000000009';
+
+select is_empty(
+  $$ select * from public.claim_due_reminders(40) $$,
+  'adding the card again restarts the absence'
 );
 
 -- Apple passes without the reminder field ------------------------------------------------

@@ -176,6 +176,13 @@ as $$
           and wallet_passes.installed_at is not null
           and wallet_passes.uninstalled_at is null
       )
+      -- Adding the card again (a new phone, enrolling again) happens at the
+      -- counter: it restarts the absence like a visit.
+      and not exists (
+        select 1 from public.wallet_passes
+        where wallet_passes.member_id = members.id
+          and wallet_passes.installed_at >= now() - make_interval(days => programs.reminder_days)
+      )
       -- Devices asked for the reminder field get a day to download the pass.
       and not exists (
         select 1 from public.wallet_passes
