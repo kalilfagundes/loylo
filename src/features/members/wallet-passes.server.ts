@@ -25,7 +25,10 @@ import {
 	createPkpass,
 } from "#/lib/wallet/apple/pkpass.server";
 import { createGoogleWalletClient } from "#/lib/wallet/google/client.server";
-import { buildLoyaltyObject } from "#/lib/wallet/google/objects";
+import {
+	buildLoyaltyObject,
+	buildReminderMessage,
+} from "#/lib/wallet/google/objects";
 
 /**
  * Delivery of wallet passes. A pass is a pure function of database rows: the
@@ -81,7 +84,7 @@ function secretsMatch(actual: string, expected: string): boolean {
 }
 
 const PASS_COLUMNS =
-	"id, serial_number, authentication_token, created_at, member:members!inner(first_name, last_name, points, stamps, updated_at, program:programs!inner(id, name, background_color, logo_path, wallet_message, updated_at, kind, stamp_reward, stamp_card_size, stamp_images_path, locations))" as const;
+	"id, serial_number, authentication_token, created_at, installed_at, reminder_field, reminder_field_requested_at, member:members!inner(first_name, last_name, points, stamps, reminder, updated_at, program:programs!inner(id, name, background_color, logo_path, wallet_message, updated_at, kind, stamp_reward, stamp_card_size, stamp_images_path, locations))" as const;
 
 /**
  * The pass with this serial number, or `null` when it does not exist or the
@@ -112,7 +115,8 @@ type WalletPass = NonNullable<Awaited<ReturnType<typeof findPassByToken>>>;
 
 /**
  * When the pass content last changed: it is built from the member and the
- * program. Same rule as `list_apple_device_passes` in the database.
+ * program, and asking devices for the reminder field counts as a change.
+ * Same rule as `list_apple_device_passes` in the database.
  */
 export function passContentUpdatedAt(pass: WalletPass): Date {
 	return new Date(
@@ -120,6 +124,9 @@ export function passContentUpdatedAt(pass: WalletPass): Date {
 			Date.parse(pass.created_at),
 			Date.parse(pass.member.updated_at),
 			Date.parse(pass.member.program.updated_at),
+			pass.reminder_field_requested_at
+				? Date.parse(pass.reminder_field_requested_at)
+				: 0,
 		),
 	);
 }
@@ -138,6 +145,31 @@ const APPLE_PASS_IMAGES = {
 	Exclude<keyof ApplePassImages, "strip@3x.png">,
 	ProgramImageName
 >;
+
+/**
+ * Records that Wallet gets the pass with its reminder field, which a reminder
+ * needs to notify (see `claim_due_reminders`). Once per pass; a failure only
+ * delays the member's reminder, so it does not fail the download.
+ */
+export async function recordReminderField(
+	supabase: Supabase,
+	pass: WalletPass,
+): Promise<void> {
+	if (pass.reminder_field) {
+		return;
+	}
+	const { error } = await supabase
+		.from("wallet_passes")
+		.update({ reminder_field: true })
+		.eq("id", pass.id);
+	if (error) {
+		console.error(
+			"Could not record the pass's reminder field",
+			error.code,
+			error.message,
+		);
+	}
+}
 
 /** Builds and signs the member's `.pkpass` file. */
 export async function createApplePassFile(
@@ -187,7 +219,11 @@ export async function createApplePassFile(
 				stampReward: program.stamp_reward,
 				locations: readProgramLocations(program.locations),
 			},
-			member: { name: memberName(pass), balance },
+			member: {
+				name: memberName(pass),
+				balance,
+				reminder: pass.member.reminder,
+			},
 			pass: {
 				serialNumber: pass.serial_number,
 				authenticationToken: pass.authentication_token,
@@ -245,6 +281,18 @@ export async function createGoogleSaveUrl(
 		},
 		config,
 	);
+	// Replacing an object drops its messages: keep the member's reminder,
+	// without notifying again.
+	if (pass.member.reminder) {
+		loyaltyObject.messages = [
+			buildReminderMessage(
+				program.name,
+				pass.member.reminder,
+				new Date(),
+				"TEXT",
+			),
+		];
+	}
 	await client.upsertLoyaltyObject(loyaltyObject);
 	return client.createSaveUrl({
 		objectIds: [loyaltyObject.id],

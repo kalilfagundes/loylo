@@ -41,6 +41,8 @@ type ProgramRow = Pick<
 	| "stamp_icon"
 	| "stamp_images_path"
 	| "locations"
+	| "reminder_days"
+	| "reminder_message"
 >;
 export type ProgramImages = Record<ProgramImageName, Uint8Array<ArrayBuffer>>;
 /** The stamp card images, by file name (`stamps-0.png` to `stamps-{card size}.png`). */
@@ -50,7 +52,7 @@ const BUCKET = "program-assets";
 const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 
 export const PROGRAM_COLUMNS =
-	"id, name, background_color, initial_points, logo_path, wallet_message, created_at, kind, stamp_card_size, initial_stamps, stamp_reward, stamp_icon, stamp_images_path, locations" as const;
+	"id, name, background_color, initial_points, logo_path, wallet_message, created_at, kind, stamp_card_size, initial_stamps, stamp_reward, stamp_icon, stamp_images_path, locations, reminder_days, reminder_message" as const;
 
 /**
  * With the team row of the signed-in user: filter it on
@@ -80,6 +82,9 @@ export interface ProgramView {
 	stampIcon: StampIcon | null;
 	/** Stores where wallets show the passes. */
 	locations: ProgramLocation[];
+	/** Days without a visit before a return reminder; null when off. */
+	reminderDays: number | null;
+	reminderMessage: string | null;
 }
 
 function imageUrl(supabase: Supabase, folder: string, name: string) {
@@ -108,6 +113,8 @@ export function toProgramView(
 		// An icon removed from the catalog shows as none: the form asks again.
 		stampIcon: stampIconSchema.safeParse(row.stamp_icon).data ?? null,
 		locations: readProgramLocations(row.locations),
+		reminderDays: row.reminder_days,
+		reminderMessage: row.reminder_message,
 	};
 }
 

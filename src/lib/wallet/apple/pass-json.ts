@@ -18,6 +18,8 @@ export const applePassInputSchema = z.object({
 	member: z.object({
 		name: z.string().trim().min(1).max(128),
 		balance: passBalanceSchema,
+		/** Return reminder, from when the member went quiet until their next visit. */
+		reminder: z.string().trim().min(1).max(100).nullish(),
 	}),
 	pass: z.object({
 		serialNumber: z.string().min(16).max(64),
@@ -140,6 +142,17 @@ export function buildApplePassJson(
 					value: program.message ?? `Welcome to ${program.name}!`,
 					changeMessage: "%@",
 				},
+				// Always there: Wallet only notifies changes to a field the pass
+				// already had. Only a new reminder carries a change message, so
+				// clearing it at the next visit does not notify.
+				member.reminder
+					? {
+							key: "reminder",
+							label: "Reminder",
+							value: member.reminder,
+							changeMessage: "%@",
+						}
+					: { key: "reminder", label: "Reminder", value: "None" },
 			],
 		},
 	};

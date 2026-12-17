@@ -23,6 +23,8 @@ import type {
 	NotificationView,
 } from "#/features/notifications/notifications.server";
 import { retryProgramWalletSync } from "#/features/programs/programs.functions";
+import { ReminderForm } from "#/features/reminders/components/reminder-form";
+import { updateProgramReminder } from "#/features/reminders/reminders.functions";
 import type { WalletSyncResult } from "#/features/wallet-sync/wallet-sync";
 import { FormAlert } from "@/components/form-alert";
 import { FormattedDate } from "@/components/formatted-date";
@@ -113,6 +115,7 @@ function NotificationsPage() {
 						)
 					}
 				</Await>
+				{program.role === "admin" ? <ReturnReminder /> : null}
 			</section>
 			<aside className="flex flex-col gap-8">
 				<div className="flex flex-col gap-3">
@@ -127,6 +130,44 @@ function NotificationsPage() {
 				<History notifications={notifications} />
 			</aside>
 		</div>
+	);
+}
+
+/** Admins only: the reminder sent to customers who stop coming. */
+function ReturnReminder() {
+	const program = programRoute.useLoaderData();
+	const router = useRouter();
+	const updateReminderFn = useServerFn(updateProgramReminder);
+
+	return (
+		<section className="flex flex-col gap-4 border-t pt-8">
+			<div className="flex flex-col gap-1">
+				<h2 className="font-semibold text-lg">Return reminder</h2>
+				<p className="text-muted-foreground text-sm">
+					A notification for customers who have not come back for a while. It
+					does not count toward your messages.
+				</p>
+			</div>
+			<ReminderForm
+				key={program.id}
+				programName={program.name}
+				days={program.reminderDays}
+				message={program.reminderMessage}
+				onSave={async (settings) => {
+					await updateReminderFn({
+						data: { programId: program.id, ...settings },
+					});
+					await router.invalidate();
+					toast.add({
+						type: "success",
+						title:
+							settings.days === null
+								? "Reminders turned off."
+								: "Reminder saved.",
+					});
+				}}
+			/>
+		</section>
 	);
 }
 

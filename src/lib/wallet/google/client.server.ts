@@ -46,14 +46,19 @@ const errorResponseSchema = z.object({
 /** Reused across requests served by the same isolate. */
 const accessTokens = new Map<string, { token: string; expiresAt: number }>();
 
-async function getAccessToken(
+/** A token from the cache, still valid for a while. */
+function cachedAccessToken(
+	serviceAccount: GoogleServiceAccount,
+): string | undefined {
+	const cached = accessTokens.get(serviceAccount.clientEmail);
+	return cached && cached.expiresAt - ACCESS_TOKEN_MARGIN_MS > Date.now()
+		? cached.token
+		: undefined;
+}
+
+async function requestAccessToken(
 	serviceAccount: GoogleServiceAccount,
 ): Promise<string> {
-	const cached = accessTokens.get(serviceAccount.clientEmail);
-	if (cached && cached.expiresAt - ACCESS_TOKEN_MARGIN_MS > Date.now()) {
-		return cached.token;
-	}
-
 	// OAuth 2.0 JWT bearer grant (RFC 7523), as Google service accounts use.
 	const key = await importPKCS8(serviceAccount.privateKey, "RS256");
 	const assertion = await new SignJWT({ scope: SCOPE })
@@ -97,6 +102,24 @@ async function readErrorMessage(response: Response): Promise<string> {
 }
 
 export function createGoogleWalletClient(serviceAccount: GoogleServiceAccount) {
+	/**
+	 * The client's token request in flight: its concurrent requests share it,
+	 * since every request counts toward the Worker's subrequest limit. Per
+	 * client, not per isolate: a Worker request cannot wait on another's.
+	 */
+	let pendingAccessToken: Promise<string> | undefined;
+
+	function getAccessToken(): Promise<string> {
+		const cached = cachedAccessToken(serviceAccount);
+		if (cached) {
+			return Promise.resolve(cached);
+		}
+		pendingAccessToken ??= requestAccessToken(serviceAccount).finally(() => {
+			pendingAccessToken = undefined;
+		});
+		return pendingAccessToken;
+	}
+
 	async function request(
 		method: string,
 		path: string,
@@ -105,7 +128,7 @@ export function createGoogleWalletClient(serviceAccount: GoogleServiceAccount) {
 		const response = await fetch(`${API_URL}${path}`, {
 			method,
 			headers: {
-				authorization: `Bearer ${await getAccessToken(serviceAccount)}`,
+				authorization: `Bearer ${await getAccessToken()}`,
 				"content-type": "application/json",
 			},
 			body: body === undefined ? undefined : JSON.stringify(body),
@@ -149,10 +172,13 @@ export function createGoogleWalletClient(serviceAccount: GoogleServiceAccount) {
 			return upsert("loyaltyObject", loyaltyObject);
 		},
 
-		/** Updates the points or stamps an object shows (`buildLoyaltyBalance`). */
+		/**
+		 * Updates the points or stamps an object shows (`buildLoyaltyBalance`),
+		 * and replaces its messages when given.
+		 */
 		async setLoyaltyBalance(
 			objectId: string,
-			balance: GoogleLoyaltyBalance,
+			balance: GoogleLoyaltyBalance & { messages?: GoogleMessage[] },
 		): Promise<void> {
 			await expectOk(
 				await request(
@@ -176,6 +202,23 @@ export function createGoogleWalletClient(serviceAccount: GoogleServiceAccount) {
 				await request(
 					"POST",
 					`/loyaltyClass/${encodeURIComponent(classId)}/addMessage`,
+					{ message },
+				),
+			);
+		},
+
+		/**
+		 * Adds a message to one pass; `TEXT_AND_NOTIFY` also notifies its
+		 * holder, at most 3 times every 24 hours.
+		 */
+		async addLoyaltyObjectMessage(
+			objectId: string,
+			message: GoogleMessage,
+		): Promise<void> {
+			await expectOk(
+				await request(
+					"POST",
+					`/loyaltyObject/${encodeURIComponent(objectId)}/addMessage`,
 					{ message },
 				),
 			);

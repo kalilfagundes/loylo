@@ -4,6 +4,7 @@ import {
 	createApplePassFile,
 	findPassByToken,
 	parsePassLink,
+	recordReminderField,
 } from "#/features/members/wallet-passes.server";
 import { getOptionalAppleWalletConfig } from "#/lib/config.server";
 import { textResponse } from "#/lib/http";
@@ -35,6 +36,11 @@ export const Route = createFileRoute("/api/apple/passes/$serialNumber")({
 				}
 
 				const file = await createApplePassFile(supabase, pass, config);
+				// Only a pass not added yet: this file becomes the one in Wallet.
+				// A device holding the pass gets it from the web service.
+				if (!pass.installed_at) {
+					await recordReminderField(supabase, pass);
+				}
 				return new Response(file, {
 					headers: {
 						"Content-Type": "application/vnd.apple.pkpass",

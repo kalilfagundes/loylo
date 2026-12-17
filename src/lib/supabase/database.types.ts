@@ -45,13 +45,13 @@ isOneToOne: false
                   ]
                 },"members": {
                   Row: {
-                    "created_at": string,"email": string,"first_name": string,"id": string,"last_name": string,"points": number,"program_id": string,"stamp_rewards": number,"stamps": number,"updated_at": string
+                    "created_at": string,"email": string,"first_name": string,"id": string,"last_name": string,"last_visit_at": string,"points": number,"program_id": string,"reminder": string | null,"stamp_rewards": number,"stamps": number,"updated_at": string
                   }
                   Insert: {
-                    "created_at"?: string,"email": string,"first_name": string,"id"?: string,"last_name": string,"points": number,"program_id": string,"stamp_rewards"?: number,"stamps"?: number,"updated_at"?: string
+                    "created_at"?: string,"email": string,"first_name": string,"id"?: string,"last_name": string,"last_visit_at"?: string,"points": number,"program_id": string,"reminder"?: string | null,"stamp_rewards"?: number,"stamps"?: number,"updated_at"?: string
                   }
                   Update: {
-                    "created_at"?: string,"email"?: string,"first_name"?: string,"id"?: string,"last_name"?: string,"points"?: number,"program_id"?: string,"stamp_rewards"?: number,"stamps"?: number,"updated_at"?: string
+                    "created_at"?: string,"email"?: string,"first_name"?: string,"id"?: string,"last_name"?: string,"last_visit_at"?: string,"points"?: number,"program_id"?: string,"reminder"?: string | null,"stamp_rewards"?: number,"stamps"?: number,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -140,13 +140,13 @@ isOneToOne: false
                   ]
                 },"programs": {
                   Row: {
-                    "background_color": string,"created_at": string,"id": string,"initial_points": number,"initial_stamps": number,"kind": Database["public"]['Enums']["program_kind"],"locations": NonNullable<Json>,"logo_path": string | null,"name": string,"owner_id": string,"stamp_card_size": number,"stamp_icon": string | null,"stamp_images_path": string | null,"stamp_reward": string | null,"updated_at": string,"wallet_message": string | null
+                    "background_color": string,"created_at": string,"id": string,"initial_points": number,"initial_stamps": number,"kind": Database["public"]['Enums']["program_kind"],"locations": NonNullable<Json>,"logo_path": string | null,"name": string,"owner_id": string,"reminder_days": number | null,"reminder_message": string | null,"stamp_card_size": number,"stamp_icon": string | null,"stamp_images_path": string | null,"stamp_reward": string | null,"updated_at": string,"wallet_message": string | null
                   }
                   Insert: {
-                    "background_color": string,"created_at"?: string,"id"?: string,"initial_points"?: number,"initial_stamps"?: number,"kind"?: Database["public"]['Enums']["program_kind"],"locations"?: NonNullable<Json>,"logo_path"?: string | null,"name": string,"owner_id"?: string,"stamp_card_size"?: number,"stamp_icon"?: string | null,"stamp_images_path"?: string | null,"stamp_reward"?: string | null,"updated_at"?: string,"wallet_message"?: string | null
+                    "background_color": string,"created_at"?: string,"id"?: string,"initial_points"?: number,"initial_stamps"?: number,"kind"?: Database["public"]['Enums']["program_kind"],"locations"?: NonNullable<Json>,"logo_path"?: string | null,"name": string,"owner_id"?: string,"reminder_days"?: number | null,"reminder_message"?: string | null,"stamp_card_size"?: number,"stamp_icon"?: string | null,"stamp_images_path"?: string | null,"stamp_reward"?: string | null,"updated_at"?: string,"wallet_message"?: string | null
                   }
                   Update: {
-                    "background_color"?: string,"created_at"?: string,"id"?: string,"initial_points"?: number,"initial_stamps"?: number,"kind"?: Database["public"]['Enums']["program_kind"],"locations"?: NonNullable<Json>,"logo_path"?: string | null,"name"?: string,"owner_id"?: string,"stamp_card_size"?: number,"stamp_icon"?: string | null,"stamp_images_path"?: string | null,"stamp_reward"?: string | null,"updated_at"?: string,"wallet_message"?: string | null
+                    "background_color"?: string,"created_at"?: string,"id"?: string,"initial_points"?: number,"initial_stamps"?: number,"kind"?: Database["public"]['Enums']["program_kind"],"locations"?: NonNullable<Json>,"logo_path"?: string | null,"name"?: string,"owner_id"?: string,"reminder_days"?: number | null,"reminder_message"?: string | null,"stamp_card_size"?: number,"stamp_icon"?: string | null,"stamp_images_path"?: string | null,"stamp_reward"?: string | null,"updated_at"?: string,"wallet_message"?: string | null
                   }
                   Relationships: [
                     
@@ -172,13 +172,13 @@ isOneToOne: false
                   ]
                 },"wallet_passes": {
                   Row: {
-                    "authentication_token": string,"created_at": string,"id": string,"installed_at": string | null,"member_id": string,"provider": Database["public"]['Enums']["wallet_provider"],"serial_number": string,"uninstalled_at": string | null,"updated_at": string
+                    "authentication_token": string,"created_at": string,"id": string,"installed_at": string | null,"member_id": string,"provider": Database["public"]['Enums']["wallet_provider"],"reminder_field": boolean,"reminder_field_requested_at": string | null,"serial_number": string,"uninstalled_at": string | null,"updated_at": string
                   }
                   Insert: {
-                    "authentication_token"?: string,"created_at"?: string,"id"?: string,"installed_at"?: string | null,"member_id": string,"provider": Database["public"]['Enums']["wallet_provider"],"serial_number"?: string,"uninstalled_at"?: string | null,"updated_at"?: string
+                    "authentication_token"?: string,"created_at"?: string,"id"?: string,"installed_at"?: string | null,"member_id": string,"provider": Database["public"]['Enums']["wallet_provider"],"reminder_field"?: boolean,"reminder_field_requested_at"?: string | null,"serial_number"?: string,"uninstalled_at"?: string | null,"updated_at"?: string
                   }
                   Update: {
-                    "authentication_token"?: string,"created_at"?: string,"id"?: string,"installed_at"?: string | null,"member_id"?: string,"provider"?: Database["public"]['Enums']["wallet_provider"],"serial_number"?: string,"uninstalled_at"?: string | null,"updated_at"?: string
+                    "authentication_token"?: string,"created_at"?: string,"id"?: string,"installed_at"?: string | null,"member_id"?: string,"provider"?: Database["public"]['Enums']["wallet_provider"],"reminder_field"?: boolean,"reminder_field_requested_at"?: string | null,"serial_number"?: string,"uninstalled_at"?: string | null,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -205,6 +205,11 @@ isOneToOne: false
                            },
 "adjust_points":
 { Args: { "delta": number,"member_id": string }; Returns: number
+                           },
+"claim_due_reminders":
+{ Args: { "max_requests": number }; Returns: {
+              "apple_pass_ids": (string)[],"google_pass_ids": (string)[],"member_id": string,"prepare": boolean,"program_name": string,"reminder": string
+            }[]
                            },
 "create_notification":
 { Args: { "message": string,"monthly_cap": number,"program_id": string,"sent_by": string }; Returns: {
@@ -252,8 +257,10 @@ isOneToOne: false
 "first_name": string,
 "id": string,
 "last_name": string,
+"last_visit_at": string,
 "points": number,
 "program_id": string,
+"reminder": string | null,
 "stamp_rewards": number,
 "stamps": number,
 "updated_at": string

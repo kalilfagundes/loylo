@@ -69,6 +69,8 @@ export interface GoogleMessage {
 	body: string;
 	/** `TEXT_AND_NOTIFY` also notifies the holders (Android), with `addMessage`. */
 	messageType: "TEXT" | "TEXT_AND_NOTIFY";
+	/** When the message shows on the pass; always, without one. */
+	displayInterval?: { start: { date: string }; end: { date: string } };
 }
 
 export interface GoogleLoyaltyClass {
@@ -112,6 +114,7 @@ export interface GoogleLoyaltyObject extends GoogleLoyaltyBalance {
 	state: "ACTIVE";
 	accountName: string;
 	barcode: { type: "QR_CODE"; value: string };
+	messages?: GoogleMessage[];
 }
 
 function localized(value: string): LocalizedString {
@@ -158,6 +161,32 @@ export function buildProgramMessage(
 		header: programName,
 		body: message,
 		messageType,
+	};
+}
+
+/** How long a return reminder stays on the pass. */
+const REMINDER_SHOWN_DAYS = 30;
+
+/**
+ * A return reminder for one pass, added with `addMessage` to notify its
+ * holder. Its ID is new each day: Google refuses an ID the object already has.
+ */
+export function buildReminderMessage(
+	programName: string,
+	reminder: string,
+	sentAt: Date,
+	messageType: GoogleMessage["messageType"] = "TEXT_AND_NOTIFY",
+): GoogleMessage {
+	const end = new Date(sentAt.getTime() + REMINDER_SHOWN_DAYS * 86_400_000);
+	return {
+		id: `reminder-${sentAt.toISOString().slice(0, 10).replaceAll("-", "")}`,
+		header: programName,
+		body: reminder,
+		messageType,
+		displayInterval: {
+			start: { date: sentAt.toISOString() },
+			end: { date: end.toISOString() },
+		},
 	};
 }
 

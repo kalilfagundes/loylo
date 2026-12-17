@@ -190,6 +190,26 @@ export function getNotificationsConfig() {
 	return { monthlyCap: env.NOTIFICATIONS_MONTHLY_CAP };
 }
 
+const remindersEnvSchema = z.object({
+	// Unset or empty: the default, which leaves room under the free plan's 50
+	// subrequests for the database and Google token requests, and for
+	// forgetting up to about 15 Apple devices gone from Wallet (the others are
+	// forgotten on a later push). Raise it on a paid Workers plan.
+	REMINDER_REQUESTS_PER_RUN: z.preprocess(
+		(value) => (value === "" ? undefined : value),
+		z.coerce.number().int().min(1).max(900).default(30),
+	),
+});
+
+/**
+ * Return reminders: the wallet requests (one per Apple device, one per Google
+ * pass) one run of the scheduled job may send.
+ */
+export function getRemindersConfig() {
+	const env = parseEnv(remindersEnvSchema, "reminders");
+	return { requestsPerRun: env.REMINDER_REQUESTS_PER_RUN };
+}
+
 const emailEnvSchema = z.object({
 	RESEND_API_KEY: z.string().startsWith("re_", "Expected a Resend API key"),
 	// `Name <address@domain>` or a bare address, on a domain verified in Resend.

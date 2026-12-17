@@ -24,6 +24,7 @@ import {
 import {
 	buildLoyaltyBalance,
 	buildProgramMessage,
+	type GoogleMessage,
 	toGoogleWalletId,
 } from "#/lib/wallet/google/objects";
 
@@ -45,12 +46,17 @@ async function setObjectBalances(
 ): Promise<WalletSyncResult> {
 	const client = createGoogleWalletClient(config.serviceAccount);
 	const results = await Promise.all(
-		passes.flatMap(({ balance, stampImageUrl, passIds }) =>
+		passes.flatMap(({ balance, stampImageUrl, reminder, passIds }) =>
 			passIds.map(async (passId): Promise<WalletSyncResult> => {
 				try {
 					await client.setLoyaltyBalance(
 						toGoogleWalletId(config.issuerId, passId),
-						buildLoyaltyBalance(balance, stampImageUrl),
+						{
+							...buildLoyaltyBalance(balance, stampImageUrl),
+							// The pass's only messages are return reminders (the
+							// program's are on the class): gone with the reminder.
+							...(reminder === null ? { messages: [] } : {}),
+						},
 					);
 					return "synced";
 				} catch (error) {
@@ -81,7 +87,7 @@ async function listStampPasses(
 	for (let from = 0; ; from += PASSES_PAGE_SIZE) {
 		const { data, error } = await supabase
 			.from("wallet_passes")
-			.select("id, member:members!inner(points, stamps, program_id)")
+			.select("id, member:members!inner(points, stamps, reminder, program_id)")
 			.eq("provider", "google")
 			.eq("member.program_id", program.id)
 			.order("id")
@@ -100,6 +106,7 @@ async function listStampPasses(
 				stampImageUrl: folder
 					? stampImageUrl(supabase, folder, pass.member.stamps)
 					: null,
+				reminder: pass.member.reminder,
 				passIds: [pass.id],
 			});
 		}
@@ -107,6 +114,41 @@ async function listStampPasses(
 			return passes;
 		}
 	}
+}
+
+/**
+ * Adds each message to its passes, which notifies their holders. One client
+ * for all: its requests share one access token. Passes whose object is not
+ * created yet (link never opened) are skipped.
+ */
+export async function sendGooglePassMessages(
+	messages: { passIds: string[]; message: GoogleMessage }[],
+): Promise<WalletSyncResult> {
+	const config = getOptionalGoogleWalletConfig();
+	if (!config) {
+		return "skipped";
+	}
+	const client = createGoogleWalletClient(config.serviceAccount);
+	const results = await Promise.all(
+		messages.flatMap(({ passIds, message }) =>
+			passIds.map(async (passId): Promise<WalletSyncResult> => {
+				try {
+					await client.addLoyaltyObjectMessage(
+						toGoogleWalletId(config.issuerId, passId),
+						message,
+					);
+					return "synced";
+				} catch (error) {
+					if (error instanceof GoogleWalletApiError && error.status === 404) {
+						return "skipped";
+					}
+					console.error("Google Wallet pass message failed", passId, error);
+					return "failed";
+				}
+			}),
+		),
+	);
+	return combineSyncResults(results);
 }
 
 export const googleWalletSync: WalletSync = {
