@@ -82,7 +82,7 @@ function secretsMatch(actual: string, expected: string): boolean {
 }
 
 const PASS_COLUMNS =
-	"id, serial_number, authentication_token, created_at, reminder_field, member:members!inner(first_name, last_name, points, stamps, reminder, updated_at, program:programs!inner(id, name, background_color, logo_path, wallet_message, updated_at, kind, stamp_reward, stamp_images_path))" as const;
+	"id, serial_number, authentication_token, created_at, installed_at, reminder_field, reminder_field_requested_at, member:members!inner(first_name, last_name, points, stamps, reminder, updated_at, program:programs!inner(id, name, background_color, logo_path, wallet_message, updated_at, kind, stamp_reward, stamp_images_path))" as const;
 
 /**
  * The pass with this serial number, or `null` when it does not exist or the
@@ -113,7 +113,8 @@ type WalletPass = NonNullable<Awaited<ReturnType<typeof findPassByToken>>>;
 
 /**
  * When the pass content last changed: it is built from the member and the
- * program. Same rule as `list_apple_device_passes` in the database.
+ * program, and asking devices for the reminder field counts as a change.
+ * Same rule as `list_apple_device_passes` in the database.
  */
 export function passContentUpdatedAt(pass: WalletPass): Date {
 	return new Date(
@@ -121,6 +122,9 @@ export function passContentUpdatedAt(pass: WalletPass): Date {
 			Date.parse(pass.created_at),
 			Date.parse(pass.member.updated_at),
 			Date.parse(pass.member.program.updated_at),
+			pass.reminder_field_requested_at
+				? Date.parse(pass.reminder_field_requested_at)
+				: 0,
 		),
 	);
 }

@@ -91,6 +91,38 @@ alter table public.wallet_passes
 comment on column public.wallet_passes.reminder_field is 'Apple: Wallet downloaded the pass with its reminder field, so a reminder notifies.';
 comment on column public.wallet_passes.reminder_field_requested_at is 'Apple: when the scheduled job asked the pass''s devices to download it, to get the reminder field before the reminder.';
 
+-- The request is a new version of the pass, or devices that already have the
+-- latest one would not download it again. Same as before, plus that request.
+create or replace function public.list_apple_device_passes(
+  device_library_identifier text,
+  updated_since timestamptz default null
+)
+returns table (serial_number text, last_updated timestamptz)
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select passes.serial_number, max(versions.updated_at) over () as last_updated
+  from public.apple_devices as devices
+  join public.apple_registrations as registrations on registrations.device_id = devices.id
+  join public.wallet_passes as passes on passes.id = registrations.pass_id
+  join public.members on members.id = passes.member_id
+  join public.programs on programs.id = members.program_id
+  cross join lateral (
+    -- `greatest` skips nulls: passes never asked for the field.
+    select greatest(
+      passes.created_at, members.updated_at, programs.updated_at,
+      passes.reminder_field_requested_at
+    ) as updated_at
+  ) as versions
+  where devices.device_library_identifier = list_apple_device_passes.device_library_identifier
+    and (
+      list_apple_device_passes.updated_since is null
+      or versions.updated_at > list_apple_device_passes.updated_since
+    );
+$$;
+
 -- Sending reminders -----------------------------------------------------------------
 
 -- Claims members due for a reminder: members whose program has reminders on,
@@ -225,6 +257,8 @@ as $$
       and passes.lacks_field
       and taken.id = passes.member_id
       and taken.prepare
+      -- Checked again on the locked row: a concurrent claim may have asked.
+      and wallet_passes.reminder_field_requested_at is null
     returning wallet_passes.id, wallet_passes.member_id
   ),
   -- Also bumps `members.updated_at`, which marks their passes as updated.

@@ -36,7 +36,11 @@ export const Route = createFileRoute("/api/apple/passes/$serialNumber")({
 				}
 
 				const file = await createApplePassFile(supabase, pass, config);
-				await recordReminderField(supabase, pass);
+				// Only a pass not added yet: this file becomes the one in Wallet.
+				// A device holding the pass gets it from the web service.
+				if (!pass.installed_at) {
+					await recordReminderField(supabase, pass);
+				}
 				return new Response(file, {
 					headers: {
 						"Content-Type": "application/vnd.apple.pkpass",

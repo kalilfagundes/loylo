@@ -5,7 +5,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select plan(31);
+select plan(32);
 
 insert into auth.users (id, email)
 values
@@ -212,6 +212,15 @@ delete from public.members;
 
 select pg_temp.member('20000000-0000-0000-0000-000000000051', '10000000-0000-0000-0000-000000000001', 60, fresh => false);
 
+-- The device already has the pass's latest version, from yesterday.
+alter table public.members disable trigger members_set_updated_at;
+alter table public.programs disable trigger programs_set_updated_at;
+update public.members set updated_at = now() - interval '1 day';
+update public.programs set updated_at = now() - interval '1 day';
+update public.wallet_passes set created_at = now() - interval '1 day';
+alter table public.members enable trigger members_set_updated_at;
+alter table public.programs enable trigger programs_set_updated_at;
+
 select results_eq(
   $$ select member_id, prepare, apple_pass_ids, google_pass_ids from public.claim_due_reminders(40) $$,
   $$ values (
@@ -226,6 +235,21 @@ select ok(
   and (select reminder_field_requested_at = now() from public.wallet_passes
        where member_id = '20000000-0000-0000-0000-000000000051' and provider = 'apple'),
   'the member waits for the download, not reminded yet'
+);
+
+select ok(
+  exists (
+    select 1
+    from public.wallet_passes
+    join public.apple_registrations on apple_registrations.pass_id = wallet_passes.id
+    join public.apple_devices on apple_devices.id = apple_registrations.device_id
+    cross join lateral public.list_apple_device_passes(
+      apple_devices.device_library_identifier, now() - interval '1 hour'
+    ) as updated
+    where wallet_passes.member_id = '20000000-0000-0000-0000-000000000051'
+      and updated.serial_number = wallet_passes.serial_number
+  ),
+  'its devices see a new version of the pass, to download'
 );
 
 select is_empty(
