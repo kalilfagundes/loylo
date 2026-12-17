@@ -27,8 +27,8 @@ function fakeSenders(due: DueReminder[]) {
 		google: [] as { passIds: string[]; id: string; body: string }[],
 	};
 	const senders: ReminderSenders = {
-		async claim(maxMembers) {
-			calls.claimed.push(maxMembers);
+		async claim(maxRequests) {
+			calls.claimed.push(maxRequests);
 			return due;
 		},
 		async pushApplePasses(passIds) {
@@ -50,9 +50,9 @@ describe("sendDueReminders", () => {
 			reminder("b", { google_pass_ids: [] }),
 		]);
 
-		const result = await sendDueReminders(senders, { maxMembers: 20, now });
+		const result = await sendDueReminders(senders, { maxRequests: 40, now });
 
-		expect(calls.claimed).toEqual([20]);
+		expect(calls.claimed).toEqual([40]);
 		expect(calls.apple).toEqual([["apple-a", "apple-b"]]);
 		expect(calls.google).toEqual([
 			{
@@ -67,10 +67,29 @@ describe("sendDueReminders", () => {
 	it("reaches no wallet when nobody is due", async () => {
 		const { senders, calls } = fakeSenders([]);
 
-		const result = await sendDueReminders(senders, { maxMembers: 20, now });
+		const result = await sendDueReminders(senders, { maxRequests: 40, now });
 
 		expect(calls.apple).toEqual([]);
 		expect(calls.google).toEqual([]);
 		expect(result).toEqual({ reminded: 0, walletSync: "skipped" });
+	});
+
+	it("reports a failure when the due members cannot be claimed", async () => {
+		const { senders, calls } = fakeSenders([]);
+		senders.claim = async () => null;
+
+		const result = await sendDueReminders(senders, { maxRequests: 40, now });
+
+		expect(calls.apple).toEqual([]);
+		expect(result).toEqual({ reminded: 0, walletSync: "failed" });
+	});
+
+	it("reports a failure when one wallet fails", async () => {
+		const { senders } = fakeSenders([reminder("a")]);
+		senders.sendGoogleMessage = async () => "failed";
+
+		const result = await sendDueReminders(senders, { maxRequests: 40, now });
+
+		expect(result).toEqual({ reminded: 1, walletSync: "failed" });
 	});
 });

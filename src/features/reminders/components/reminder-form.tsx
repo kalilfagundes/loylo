@@ -29,12 +29,7 @@ export function ReminderForm({
 	message: string | null;
 	onSave: (settings: { days: number | null; message: string }) => Promise<void>;
 }) {
-	const form = useSchemaForm(reminderFieldsSchema, async (fields) => {
-		await onSave({
-			days: fields.enabled ? fields.days : null,
-			message: fields.message,
-		});
-	});
+	const form = useSchemaForm(reminderFieldsSchema, onSave);
 
 	return (
 		<form onSubmit={form.onSubmit} noValidate className="flex flex-col gap-4">

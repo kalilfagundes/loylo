@@ -191,18 +191,22 @@ export function getNotificationsConfig() {
 }
 
 const remindersEnvSchema = z.object({
-	// Unset or empty: the default. Each reminded member costs about two
-	// subrequests: raise it on a paid Workers plan.
-	REMINDERS_PER_RUN: z.preprocess(
+	// Unset or empty: the default, which leaves room under the free plan's 50
+	// subrequests for the database and Google token requests and for
+	// forgetting Apple devices. Raise it on a paid Workers plan.
+	REMINDER_REQUESTS_PER_RUN: z.preprocess(
 		(value) => (value === "" ? undefined : value),
-		z.coerce.number().int().min(1).max(500).default(20),
+		z.coerce.number().int().min(1).max(900).default(40),
 	),
 });
 
-/** Return reminders: how many members one run of the scheduled job reminds. */
+/**
+ * Return reminders: the wallet requests (one per Apple device, one per Google
+ * pass) one run of the scheduled job may send.
+ */
 export function getRemindersConfig() {
 	const env = parseEnv(remindersEnvSchema, "reminders");
-	return { perRun: env.REMINDERS_PER_RUN };
+	return { requestsPerRun: env.REMINDER_REQUESTS_PER_RUN };
 }
 
 const emailEnvSchema = z.object({

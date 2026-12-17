@@ -138,6 +138,7 @@ function ReturnReminder() {
 	const program = programRoute.useLoaderData();
 	const router = useRouter();
 	const updateReminderFn = useServerFn(updateProgramReminder);
+	const [syncFailed, setSyncFailed] = useState(false);
 
 	return (
 		<section className="flex flex-col gap-4 border-t pt-8">
@@ -148,15 +149,22 @@ function ReturnReminder() {
 					does not count toward your messages.
 				</p>
 			</div>
+			{syncFailed ? (
+				<FormAlert>
+					Some Apple Wallet cards could not be updated: their holders may miss
+					their first reminder. Save again to retry.
+				</FormAlert>
+			) : null}
 			<ReminderForm
 				key={program.id}
 				programName={program.name}
 				days={program.reminderDays}
 				message={program.reminderMessage}
 				onSave={async (settings) => {
-					await updateReminderFn({
+					const { walletSync } = await updateReminderFn({
 						data: { programId: program.id, ...settings },
 					});
+					setSyncFailed(walletSync === "failed");
 					await router.invalidate();
 					toast.add({
 						type: "success",

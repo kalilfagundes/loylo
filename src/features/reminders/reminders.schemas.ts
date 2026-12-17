@@ -18,22 +18,40 @@ const reminderMessageSchema = z
 	.max(MAX_REMINDER_LENGTH, `Use at most ${MAX_REMINDER_LENGTH} characters.`);
 
 const reminderDaysSchema = z
-	.number()
+	.number({ error: "Enter a number of days." })
 	.int("Use a whole number of days.")
 	.min(MIN_REMINDER_DAYS, `Use at least ${MIN_REMINDER_DAYS} days.`)
 	.max(MAX_REMINDER_DAYS, `Use at most ${MAX_REMINDER_DAYS} days.`);
 
-/** The form's fields, as `FormData` gives them. */
-export const reminderFieldsSchema = z.object({
-	enabled: z
-		.literal("on")
-		.optional()
-		.transform((value) => value === "on"),
-	days: z.coerce
-		.number({ error: "Enter a number of days." })
-		.pipe(reminderDaysSchema),
-	message: reminderMessageSchema,
-});
+/**
+ * The form's fields, as `FormData` gives them. The days only matter when
+ * reminders are on: `null` turns them off.
+ */
+export const reminderFieldsSchema = z
+	.object({
+		enabled: z.literal("on").optional(),
+		days: z.string().optional(),
+		message: reminderMessageSchema,
+	})
+	.transform(({ enabled, days, message }, context) => {
+		if (enabled !== "on") {
+			return { days: null, message };
+		}
+		const parsed = reminderDaysSchema.safeParse(
+			days?.trim() ? Number(days) : undefined,
+		);
+		if (!parsed.success) {
+			for (const issue of parsed.error.issues) {
+				context.addIssue({
+					code: "custom",
+					path: ["days"],
+					message: issue.message,
+				});
+			}
+			return z.NEVER;
+		}
+		return { days: parsed.data, message };
+	});
 
 /** `days` is null when reminders are off; the text is kept either way. */
 export const updateReminderSchema = z.object({

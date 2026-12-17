@@ -5,46 +5,100 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select plan(13);
+select plan(24);
 
 insert into auth.users (id, email)
-values ('00000000-0000-0000-0000-000000000001', 'owner@example.com');
+values
+  ('00000000-0000-0000-0000-000000000001', 'owner@example.com'),
+  ('00000000-0000-0000-0000-000000000002', 'member@example.com');
 
 insert into public.programs (id, owner_id, name, background_color, reminder_days, reminder_message)
+values
+  ('10000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001',
+   'GEN Barber', '#0f766e', 30, 'We miss you at GEN Barber!'),
+  ('10000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-000000000001',
+   'GEN Podologia', '#0f766e', null, null);
+
+insert into public.programs (
+  id, owner_id, name, background_color, kind, stamp_reward, stamp_icon,
+  stamp_images_path, reminder_days, reminder_message
+)
 values (
-  '10000000-0000-0000-0000-000000000001',
-  '00000000-0000-0000-0000-000000000001', 'GEN Barber', '#0f766e',
-  30, 'We miss you at GEN Barber!'
+  '10000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000001',
+  'GEN Beauty', '#0f766e', 'stamps', 'A free nail polish', 'star',
+  'stamps/1', 30, 'Come back to GEN Beauty'
 );
 
--- A member last seen `days` days ago, with an Apple and a Google pass.
-create function pg_temp.member(id uuid, email text, days integer)
+insert into public.program_members (program_id, user_id, role)
+values ('10000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000002', 'member');
+
+-- A member of `program_id` last seen `days` days ago, with a pass in each of
+-- `providers`, installed unless `installed` is false. Each Apple pass is on
+-- `devices` devices.
+create function pg_temp.member(
+  id uuid,
+  program_id uuid,
+  days integer,
+  providers public.wallet_provider[] default '{apple,google}',
+  installed boolean default true,
+  devices integer default 1
+)
 returns void
-language sql
+language plpgsql
 as $$
+declare
+  provider public.wallet_provider;
+  pass_id uuid;
+  device_id uuid;
+begin
   insert into public.members (id, program_id, email, first_name, last_name)
-  values (member.id, '10000000-0000-0000-0000-000000000001', member.email, 'Ada', 'Lovelace');
+  values (member.id, member.program_id, member.id || '@example.com', 'Ada', 'Lovelace');
   update public.members
   set last_visit_at = now() - make_interval(days => member.days)
   where members.id = member.id;
-  insert into public.wallet_passes (id, member_id, provider)
-  values
-    (gen_random_uuid(), member.id, 'apple'),
-    (gen_random_uuid(), member.id, 'google');
+
+  foreach provider in array member.providers loop
+    insert into public.wallet_passes (member_id, provider, installed_at)
+    values (member.id, provider, case when member.installed then now() end)
+    returning wallet_passes.id into pass_id;
+    if provider = 'apple' then
+      for _ in 1..member.devices loop
+        insert into public.apple_devices (device_library_identifier, push_token)
+        values (md5(random()::text), md5(random()::text))
+        returning apple_devices.id into device_id;
+        insert into public.apple_registrations (device_id, pass_id)
+        values (device_id, pass_id);
+      end loop;
+    end if;
+  end loop;
+end;
 $$;
 
-select pg_temp.member('20000000-0000-0000-0000-000000000001', 'away@example.com', 31);
+create function pg_temp.passes(member_id uuid, provider public.wallet_provider)
+returns uuid[]
+language sql
+as $$
+  select coalesce(array_agg(id order by id), '{}') from public.wallet_passes
+  where wallet_passes.member_id = passes.member_id and wallet_passes.provider = passes.provider;
+$$;
+
+-- Claiming ---------------------------------------------------------------------------
+
+select pg_temp.member('20000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001', 31);
+
+alter table public.members disable trigger members_set_updated_at;
+update public.members set updated_at = now() - interval '1 day';
+alter table public.members enable trigger members_set_updated_at;
 
 select results_eq(
-  $$ select member_id, program_name, reminder, cardinality(apple_pass_ids), cardinality(google_pass_ids)
-     from public.claim_due_reminders(10) $$,
-  $$ values ('20000000-0000-0000-0000-000000000001'::uuid, 'GEN Barber', 'We miss you at GEN Barber!', 1, 1) $$,
-  'a member away for longer than the program''s days is reminded, with their passes'
-);
-
-select is_empty(
-  $$ select * from public.claim_due_reminders(10) $$,
-  'a member is reminded once per absence'
+  $$ select member_id, program_name, reminder, apple_pass_ids, google_pass_ids
+     from public.claim_due_reminders(40) $$,
+  $$ values (
+    '20000000-0000-0000-0000-000000000001'::uuid, 'GEN Barber', 'We miss you at GEN Barber!',
+    pg_temp.passes('20000000-0000-0000-0000-000000000001', 'apple'),
+    pg_temp.passes('20000000-0000-0000-0000-000000000001', 'google')
+  ) $$,
+  'a member away for longer than the program''s days is reminded, with each wallet''s passes'
 );
 
 select is(
@@ -53,17 +107,29 @@ select is(
   'the member''s passes show the reminder'
 );
 
--- The next visit clears it, and starts a new absence.
+select is(
+  (select updated_at from public.members where id = '20000000-0000-0000-0000-000000000001'),
+  now(),
+  'the reminder marks the member''s passes as updated, for Apple devices'
+);
+
+select is_empty(
+  $$ select * from public.claim_due_reminders(40) $$,
+  'a member is reminded once per absence'
+);
+
+-- Visits -----------------------------------------------------------------------------
+
 update public.members set points = points + 10
 where id = '20000000-0000-0000-0000-000000000001';
 
 select ok(
   (select reminder is null and last_visit_at = now()
    from public.members where id = '20000000-0000-0000-0000-000000000001'),
-  'a visit clears the reminder and counts as the last visit'
+  'getting points is a visit: it clears the reminder and counts as the last visit'
 );
 
-update public.members set reminder = 'Sent before'
+update public.members set reminder = 'Sent before', last_visit_at = now() - interval '40 days'
 where id = '20000000-0000-0000-0000-000000000001';
 update public.members set points = points - 5
 where id = '20000000-0000-0000-0000-000000000001';
@@ -74,77 +140,193 @@ select is(
   'removing points is not a visit'
 );
 
-update public.members set reminder = null, last_visit_at = now() - interval '29 days'
-where id = '20000000-0000-0000-0000-000000000001';
-
-select is_empty(
-  $$ select * from public.claim_due_reminders(10) $$,
-  'a member seen within the program''s days is not reminded'
-);
-
--- Members without passes have nothing to show it on.
-insert into public.members (id, program_id, email, first_name, last_name)
-values ('20000000-0000-0000-0000-000000000002', '10000000-0000-0000-0000-000000000001', 'nopass@example.com', 'Ada', 'Lovelace');
-update public.members set last_visit_at = now() - interval '90 days'
+select pg_temp.member('20000000-0000-0000-0000-000000000002', '10000000-0000-0000-0000-000000000002', 40);
+update public.members set reminder = 'Sent before'
+where id = '20000000-0000-0000-0000-000000000002';
+update public.members set stamps = stamps + 1
 where id = '20000000-0000-0000-0000-000000000002';
 
-select is_empty(
-  $$ select * from public.claim_due_reminders(10) $$,
-  'a member without passes is not reminded'
+select is(
+  (select reminder from public.members where id = '20000000-0000-0000-0000-000000000002'),
+  null,
+  'getting a stamp is a visit'
 );
 
-select pg_temp.member('20000000-0000-0000-0000-000000000003', 'third@example.com', 50);
-select pg_temp.member('20000000-0000-0000-0000-000000000004', 'fourth@example.com', 60);
+update public.members set reminder = 'Sent before'
+where id = '20000000-0000-0000-0000-000000000002';
+update public.members set stamps = stamps - 1
+where id = '20000000-0000-0000-0000-000000000002';
+
+select is(
+  (select reminder from public.members where id = '20000000-0000-0000-0000-000000000002'),
+  'Sent before',
+  'removing stamps is not a visit'
+);
+
+-- A full card's reward, with the visit's stamps filling the new card again.
+update public.members set stamps = 10
+where id = '20000000-0000-0000-0000-000000000002';
+update public.members set reminder = 'Sent before'
+where id = '20000000-0000-0000-0000-000000000002';
+update public.members set stamp_rewards = stamp_rewards + 1, stamps = 10
+where id = '20000000-0000-0000-0000-000000000002';
+
+select is(
+  (select reminder from public.members where id = '20000000-0000-0000-0000-000000000002'),
+  null,
+  'getting a reward is a visit, even when the stamps end where they were'
+);
+
+-- Who is due ---------------------------------------------------------------------------
+
+delete from public.members;
+
+select pg_temp.member('20000000-0000-0000-0000-000000000003', '10000000-0000-0000-0000-000000000001', 29);
+select pg_temp.member('20000000-0000-0000-0000-000000000004', '10000000-0000-0000-0000-000000000001', 90, installed => false);
+select pg_temp.member('20000000-0000-0000-0000-000000000005', '10000000-0000-0000-0000-000000000001', 90, '{}');
+select pg_temp.member('20000000-0000-0000-0000-000000000006', '10000000-0000-0000-0000-000000000003', 90);
+update public.wallet_passes set uninstalled_at = now()
+where member_id = '20000000-0000-0000-0000-000000000003';
+select pg_temp.member('20000000-0000-0000-0000-000000000007', '10000000-0000-0000-0000-000000000001', 29);
+
+select is_empty(
+  $$ select * from public.claim_due_reminders(40) $$,
+  'nobody is reminded: seen recently, passes not or no longer installed, no passes, or reminders off'
+);
+
+select pg_temp.member('20000000-0000-0000-0000-000000000008', '10000000-0000-0000-0000-000000000001', 31, '{google}');
+
+select results_eq(
+  $$ select member_id, apple_pass_ids, cardinality(google_pass_ids) from public.claim_due_reminders(40) $$,
+  $$ values ('20000000-0000-0000-0000-000000000008'::uuid, '{}'::uuid[], 1) $$,
+  'a member with only a Google pass has no Apple passes to notify'
+);
+
+-- Batches --------------------------------------------------------------------------------
+
+delete from public.members;
+
+select pg_temp.member('20000000-0000-0000-0000-000000000011', '10000000-0000-0000-0000-000000000001', 60, '{google}');
+select pg_temp.member('20000000-0000-0000-0000-000000000012', '10000000-0000-0000-0000-000000000001', 50, '{google}');
+select pg_temp.member('20000000-0000-0000-0000-000000000013', '10000000-0000-0000-0000-000000000002', 40, '{google}');
+
+select results_eq(
+  $$ select member_id from public.claim_due_reminders(2) order by member_id $$,
+  $$ values ('20000000-0000-0000-0000-000000000011'::uuid), ('20000000-0000-0000-0000-000000000013'::uuid) $$,
+  'programs take turns, each with its members away the longest first'
+);
+
+select results_eq(
+  $$ select member_id from public.claim_due_reminders(2) $$,
+  $$ values ('20000000-0000-0000-0000-000000000012'::uuid) $$,
+  'the next batch takes the members left'
+);
+
+delete from public.members;
+
+-- 3 Apple devices and a Google pass: 4 requests.
+select pg_temp.member('20000000-0000-0000-0000-000000000021', '10000000-0000-0000-0000-000000000001', 60, devices => 3);
+select pg_temp.member('20000000-0000-0000-0000-000000000022', '10000000-0000-0000-0000-000000000001', 50, '{google}');
+
+select results_eq(
+  $$ select member_id from public.claim_due_reminders(3) $$,
+  $$ values ('20000000-0000-0000-0000-000000000021'::uuid) $$,
+  'a member whose requests exceed the batch still goes first, alone'
+);
 
 select results_eq(
   $$ select member_id from public.claim_due_reminders(1) $$,
-  $$ values ('20000000-0000-0000-0000-000000000004'::uuid) $$,
-  'a batch takes at most `max_members` members, the longest away first'
+  $$ values ('20000000-0000-0000-0000-000000000022'::uuid) $$,
+  'members are taken while their requests fit'
 );
 
-update public.programs set reminder_days = null
-where id = '10000000-0000-0000-0000-000000000001';
+delete from public.members;
 
-select is_empty(
-  $$ select * from public.claim_due_reminders(10) $$,
-  'programs with reminders off remind nobody'
+select pg_temp.member('20000000-0000-0000-0000-000000000031', '10000000-0000-0000-0000-000000000001', 60, '{google}');
+select pg_temp.member('20000000-0000-0000-0000-000000000032', '10000000-0000-0000-0000-000000000001', 50, devices => 2);
+
+select results_eq(
+  $$ select member_id from public.claim_due_reminders(3) $$,
+  $$ values ('20000000-0000-0000-0000-000000000031'::uuid) $$,
+  'a member who does not fit waits for the next batch'
 );
+
+-- Settings and permissions -----------------------------------------------------------------
 
 select throws_ok(
   $$ update public.programs set reminder_message = null
-     where id = '10000000-0000-0000-0000-000000000001' and reminder_days is null;
-     update public.programs set reminder_days = 30
      where id = '10000000-0000-0000-0000-000000000001' $$,
   '23514',
   null,
   'reminders cannot be on without a text'
 );
 
-set local role authenticated;
-set local request.jwt.claims = '{"sub": "00000000-0000-0000-0000-000000000001", "role": "authenticated"}';
-
-select lives_ok(
-  $$ update public.programs set reminder_days = 45, reminder_message = 'Come back soon'
-     where id = '10000000-0000-0000-0000-000000000001' $$,
-  'the owner sets the reminder'
-);
-
-select throws_ok(
-  $$ select * from public.claim_due_reminders(10) $$,
-  '42501',
-  null,
+select ok(
+  not has_function_privilege('authenticated', 'public.claim_due_reminders(integer)', 'execute')
+  and not has_function_privilege('anon', 'public.claim_due_reminders(integer)', 'execute'),
   'only the server claims reminders'
 );
 
+set local role authenticated;
+set local request.jwt.claims = '{"sub": "00000000-0000-0000-0000-000000000002", "role": "authenticated"}';
+
+update public.programs set reminder_days = 7
+where id = '10000000-0000-0000-0000-000000000001';
+
+reset role;
+
+select is(
+  (select reminder_days from public.programs where id = '10000000-0000-0000-0000-000000000001'),
+  30::smallint,
+  'a team member who is not an admin cannot change the reminder'
+);
+
+set local role authenticated;
+set local request.jwt.claims = '{"sub": "00000000-0000-0000-0000-000000000001", "role": "authenticated"}';
+
+update public.programs set reminder_days = 45, reminder_message = 'Come back soon'
+where id = '10000000-0000-0000-0000-000000000001';
+
 select throws_ok(
   $$ update public.members set reminder = null
-     where id = '20000000-0000-0000-0000-000000000004' $$,
+     where id = '20000000-0000-0000-0000-000000000031' $$,
   '42501',
   null,
-  'team members cannot change a reminder themselves'
+  'admins cannot change a member''s reminder themselves'
+);
+
+select throws_ok(
+  $$ update public.members set last_visit_at = now()
+     where id = '20000000-0000-0000-0000-000000000031' $$,
+  '42501',
+  null,
+  'admins cannot change a member''s last visit themselves'
 );
 
 reset role;
+
+select results_eq(
+  $$ select reminder_days, reminder_message from public.programs
+     where id = '10000000-0000-0000-0000-000000000001' $$,
+  $$ values (45::smallint, 'Come back soon') $$,
+  'an admin sets the reminder'
+);
+
+select is(
+  (select reminder from public.members where id = '20000000-0000-0000-0000-000000000031'),
+  'We miss you at GEN Barber!',
+  'a new text leaves reminders already sent as they were'
+);
+
+-- Turned off: nobody is due anymore.
+update public.programs set reminder_days = null
+where id = '10000000-0000-0000-0000-000000000001';
+select pg_temp.member('20000000-0000-0000-0000-000000000041', '10000000-0000-0000-0000-000000000001', 90);
+
+select is_empty(
+  $$ select * from public.claim_due_reminders(40) $$,
+  'a program with reminders turned off reminds nobody'
+);
 
 select * from finish();
 rollback;

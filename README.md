@@ -126,7 +126,7 @@ when a pass is saved or deleted.
 | `APNS_KEY_ID`, `APNS_KEY` | Apple pass updates | See step 2 |
 | `GOOGLE_ISSUER_ID`, `GOOGLE_SERVICE_ACCOUNT_JSON` | Google Wallet | See step 3 |
 | `NOTIFICATIONS_MONTHLY_CAP` | messages | Messages per program and month: 4 by default, 0 turns them off |
-| `REMINDERS_PER_RUN` | return reminders | Members reminded per run of the scheduled job: 20 by default |
+| `REMINDER_REQUESTS_PER_RUN` | return reminders | Wallet requests per run of the scheduled job (one per Apple device, one per Google pass): 40 by default |
 | `RESEND_API_KEY`, `EMAIL_FROM` | team invitations | Resend API key and sender; without them, admins share invitation links themselves |
 
 To check the deployment: sign up (the confirmation email arrives through your SMTP provider),
@@ -137,8 +137,9 @@ Large programs: messages and program edits push every Apple device from one requ
 push counts against the Worker's subrequest limit.
 
 Return reminders: a cron trigger (`triggers` in `wrangler.jsonc`) runs every 15 minutes from 13:00
-to 22:45 UTC and reminds up to `REMINDERS_PER_RUN` members per run. Change the hours to your
-customers' daytime.
+to 22:45 UTC. Each run reminds the members whose wallet requests fit in
+`REMINDER_REQUESTS_PER_RUN`, programs taking turns; the others wait for the next run. Change the
+hours to your customers' daytime.
 
 ## Local development
 

@@ -116,18 +116,17 @@ export function buildApplePassJson(
 					value: program.message ?? `Welcome to ${program.name}!`,
 					changeMessage: "%@",
 				},
-				// Added when the member is reminded, which notifies them; removed
-				// at their next visit, which does not.
-				...(member.reminder
-					? [
-							{
-								key: "reminder",
-								label: "Reminder",
-								value: member.reminder,
-								changeMessage: "%@",
-							},
-						]
-					: []),
+				// Always there: Wallet only notifies changes to a field the pass
+				// already had. Only a new reminder carries a change message, so
+				// clearing it at the next visit does not notify.
+				member.reminder
+					? {
+							key: "reminder",
+							label: "Reminder",
+							value: member.reminder,
+							changeMessage: "%@",
+						}
+					: { key: "reminder", label: "Reminder", value: "None" },
 			],
 		},
 	};

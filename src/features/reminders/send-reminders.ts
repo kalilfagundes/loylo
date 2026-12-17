@@ -19,8 +19,11 @@ export type DueReminder =
 
 /** What sending reminders needs: the database and each wallet. */
 export interface ReminderSenders {
-	/** Marks up to `maxMembers` members as reminded; `null` on failure. */
-	claim(maxMembers: number): Promise<DueReminder[] | null>;
+	/**
+	 * Marks due members as reminded, as many as `maxRequests` wallet requests
+	 * reach (one per Apple device and per Google pass); `null` on failure.
+	 */
+	claim(maxRequests: number): Promise<DueReminder[] | null>;
 	/** Tells the devices holding these passes to download them again. */
 	pushApplePasses(passIds: string[]): Promise<WalletSyncResult>;
 	/** Adds the message to these Google passes, which notifies their holders. */
@@ -31,15 +34,15 @@ export interface ReminderSenders {
 }
 
 /**
- * Sends one batch. Every request counts toward the Worker's subrequest limit,
- * so `maxMembers` bounds the batch, and the Apple passes of the whole batch
- * share one device lookup.
+ * Sends one batch. Every request counts toward the Worker's subrequest limit:
+ * `maxRequests` bounds the wallet requests, and the Apple passes of the whole
+ * batch share one device lookup.
  */
 export async function sendDueReminders(
 	senders: ReminderSenders,
-	{ maxMembers, now }: { maxMembers: number; now: Date },
+	{ maxRequests, now }: { maxRequests: number; now: Date },
 ): Promise<{ reminded: number; walletSync: WalletSyncResult }> {
-	const due = await senders.claim(maxMembers);
+	const due = await senders.claim(maxRequests);
 	if (!due) {
 		return { reminded: 0, walletSync: "failed" };
 	}

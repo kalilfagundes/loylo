@@ -6,16 +6,16 @@ import { createAdminClient } from "#/lib/supabase/admin-client.server";
 
 /**
  * One run of the scheduled job (cron triggers in `wrangler.jsonc`): reminds
- * the members due for it, `REMINDERS_PER_RUN` at most. Members left over wait
- * for the next run.
+ * the members due for it, as many as `REMINDER_REQUESTS_PER_RUN` wallet
+ * requests reach. Members left over wait for the next run.
  */
 export async function runReminderJob(now = new Date()) {
 	const supabase = createAdminClient();
 	const result = await sendDueReminders(
 		{
-			async claim(maxMembers) {
+			async claim(maxRequests) {
 				const { data, error } = await supabase.rpc("claim_due_reminders", {
-					max_members: maxMembers,
+					max_requests: maxRequests,
 				});
 				if (error) {
 					console.error(
@@ -30,7 +30,7 @@ export async function runReminderJob(now = new Date()) {
 			pushApplePasses,
 			sendGoogleMessage: sendGooglePassMessage,
 		},
-		{ maxMembers: getRemindersConfig().perRun, now },
+		{ maxRequests: getRemindersConfig().requestsPerRun, now },
 	);
 	console.log("Return reminders", result);
 	return result;

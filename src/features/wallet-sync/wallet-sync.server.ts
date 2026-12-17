@@ -57,7 +57,7 @@ export async function syncMemberWallets(
 	const { data: member, error } = await supabase
 		.from("members")
 		.select(
-			"points, stamps, program:programs!inner(kind, stamp_images_path), wallet_passes(id, provider)",
+			"points, stamps, reminder, program:programs!inner(kind, stamp_images_path), wallet_passes(id, provider)",
 		)
 		.eq("id", memberId)
 		.maybeSingle();
@@ -88,6 +88,7 @@ export async function syncMemberWallets(
 			: wallet.syncMemberPasses({
 					balance,
 					stampImageUrl: imageUrl,
+					reminder: member.reminder,
 					passIds,
 				});
 	});

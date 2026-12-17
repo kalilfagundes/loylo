@@ -80,4 +80,33 @@ describe("buildApplePassJson", () => {
 			changeMessage: "%@",
 		});
 	});
+
+	it("keeps the reminder field without a reminder, so a reminder changes it", () => {
+		const passJson = applePassJsonSchema.parse(
+			buildApplePassJson(
+				{
+					program: {
+						name: "GEN Barber",
+						backgroundColor: "#1d4fd7",
+						message: null,
+					},
+					member: {
+						name: "Ada Lovelace",
+						balance: { kind: "points", points: 40 },
+						reminder: null,
+					},
+					pass,
+				},
+				options,
+			),
+		);
+
+		// Wallet only notifies a change to a field the pass already had, and
+		// clearing the reminder at the next visit must not notify.
+		expect(passJson.storeCard.backFields).toContainEqual({
+			key: "reminder",
+			label: "Reminder",
+			value: "None",
+		});
+	});
 });

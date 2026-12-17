@@ -16,6 +16,8 @@ export interface MemberPasses {
 	balance: PassBalance;
 	/** Stamp cards: public URL of the card image with the member's stamps. */
 	stampImageUrl: string | null;
+	/** Return reminder shown on the passes; null after the member's visit. */
+	reminder: string | null;
 	passIds: string[];
 }
 

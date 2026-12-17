@@ -75,20 +75,26 @@ create trigger members_record_visit
   )
   execute function private.record_member_visit();
 
--- Members waiting for a reminder, oldest visit first.
-create index members_due_for_reminder_idx on public.members (last_visit_at)
+-- Members waiting for a reminder, by program.
+create index members_due_for_reminder_idx on public.members (program_id, last_visit_at)
   where reminder is null;
 
 -- Sending reminders -----------------------------------------------------------------
 
--- Marks up to `max_members` members as reminded and returns them with their
+-- Marks members due for a reminder and returns them with their installed
 -- passes, for the server to notify: members whose program has reminders on,
--- who have not visited for its number of days, have a pass and were not
--- reminded since. Marked first, so a failed send is not retried rather than
--- sent twice. Concurrent calls skip each other's members.
+-- who have not visited for its number of days, hold an installed pass and
+-- were not reminded since. Marked first, so a failed send is not retried
+-- rather than sent twice. Concurrent calls skip each other's members.
+--
+-- Every wallet request counts toward the Worker's subrequest limit: members
+-- are taken while their requests (one per Apple device, one per Google pass)
+-- fit in `max_requests`, and always at least one. Programs take turns, each
+-- starting with its members away the longest, so a program turning reminders
+-- on for many members does not hold up the others.
 --
 -- Server only: the scheduled job calls it with the admin client.
-create function public.claim_due_reminders(max_members integer)
+create function public.claim_due_reminders(max_requests integer)
 returns table (
   member_id uuid,
   program_name text,
@@ -101,27 +107,70 @@ volatile
 security invoker
 set search_path = ''
 as $$
-  with due as (
-    select members.id
-    from public.members
-    join public.programs on programs.id = members.program_id
+  with installed_passes as (
+    select wallet_passes.id, wallet_passes.member_id, wallet_passes.provider
+    from public.wallet_passes
+    where wallet_passes.installed_at is not null
+      and wallet_passes.uninstalled_at is null
+  ),
+  due as (
+    select
+      members.id,
+      members.last_visit_at,
+      row_number() over (
+        partition by members.program_id
+        order by members.last_visit_at, members.id
+      ) as turn
+    from public.programs
+    join public.members on members.program_id = programs.id
     where programs.reminder_days is not null
       and members.reminder is null
       and members.last_visit_at < now() - make_interval(days => programs.reminder_days)
       and exists (
-        select 1 from public.wallet_passes
-        where wallet_passes.member_id = members.id
+        select 1 from installed_passes
+        where installed_passes.member_id = members.id
       )
-    order by members.last_visit_at
-    limit greatest(claim_due_reminders.max_members, 0)
+  ),
+  -- Each member costs at least one request: no more members than requests.
+  locked as (
+    select members.id, due.turn, due.last_visit_at
+    from public.members
+    join due on due.id = members.id
+    -- Checked again on the locked row: a concurrent call may have reminded it.
+    where members.reminder is null
+    order by due.turn, due.last_visit_at, members.id
+    limit greatest(claim_due_reminders.max_requests, 0)
     for update of members skip locked
+  ),
+  costed as (
+    select
+      locked.id,
+      row_number() over queue as position,
+      sum(
+        (
+          select count(*)
+          from installed_passes
+          join public.apple_registrations
+            on apple_registrations.pass_id = installed_passes.id
+          where installed_passes.member_id = locked.id
+            and installed_passes.provider = 'apple'
+        ) + (
+          select count(*)
+          from installed_passes
+          where installed_passes.member_id = locked.id
+            and installed_passes.provider = 'google'
+        )
+      ) over queue as requests
+    from locked
+    window queue as (order by locked.turn, locked.last_visit_at, locked.id)
   ),
   -- Also bumps `members.updated_at`, which marks their passes as updated.
   reminded as (
     update public.members
     set reminder = programs.reminder_message
-    from due, public.programs
-    where members.id = due.id
+    from costed, public.programs
+    where members.id = costed.id
+      and (costed.requests <= claim_due_reminders.max_requests or costed.position = 1)
       and programs.id = members.program_id
     returning members.id, members.reminder, programs.name
   )
@@ -129,10 +178,10 @@ as $$
     reminded.id,
     reminded.name,
     reminded.reminder,
-    coalesce(array_agg(passes.id order by passes.id) filter (where passes.provider = 'apple'), '{}'),
-    coalesce(array_agg(passes.id order by passes.id) filter (where passes.provider = 'google'), '{}')
+    coalesce(array_agg(installed_passes.id order by installed_passes.id) filter (where installed_passes.provider = 'apple'), '{}'),
+    coalesce(array_agg(installed_passes.id order by installed_passes.id) filter (where installed_passes.provider = 'google'), '{}')
   from reminded
-  join public.wallet_passes as passes on passes.member_id = reminded.id
+  join installed_passes on installed_passes.member_id = reminded.id
   group by reminded.id, reminded.name, reminded.reminder;
 $$;
 

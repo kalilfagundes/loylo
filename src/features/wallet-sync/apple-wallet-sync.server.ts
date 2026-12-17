@@ -145,9 +145,12 @@ async function syncProgramPasses(
 	return pushToDevices(supabase, registrations, config);
 }
 
+/** Pass IDs per device lookup: they go in the request's URL. */
+const PASS_IDS_PER_LOOKUP = 100;
+
 /**
- * Pushes the devices holding these passes, found in one request. Callers
- * check first that the passes are theirs to update.
+ * Pushes the devices holding these passes, found 100 passes per request.
+ * Callers check first that the passes are theirs to update.
  */
 export async function pushApplePasses(
 	passIds: string[],
@@ -158,21 +161,25 @@ export async function pushApplePasses(
 	}
 
 	const supabase = createAdminClient();
-	const { data, error } = await supabase
-		.from("apple_registrations")
-		.select(
-			"pass_id, device:apple_devices!inner(device_library_identifier, push_token)",
-		)
-		.in("pass_id", passIds);
-	if (error) {
-		console.error(
-			"Could not load the Apple devices",
-			error.code,
-			error.message,
-		);
-		return "failed";
+	const registrations: Registration[] = [];
+	for (let from = 0; from < passIds.length; from += PASS_IDS_PER_LOOKUP) {
+		const { data, error } = await supabase
+			.from("apple_registrations")
+			.select(
+				"pass_id, device:apple_devices!inner(device_library_identifier, push_token)",
+			)
+			.in("pass_id", passIds.slice(from, from + PASS_IDS_PER_LOOKUP));
+		if (error) {
+			console.error(
+				"Could not load the Apple devices",
+				error.code,
+				error.message,
+			);
+			return "failed";
+		}
+		registrations.push(...data);
 	}
-	return pushToDevices(supabase, data, config);
+	return pushToDevices(supabase, registrations, config);
 }
 
 export const appleWalletSync: WalletSync = {

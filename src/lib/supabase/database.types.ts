@@ -207,7 +207,7 @@ isOneToOne: false
 { Args: { "delta": number,"member_id": string }; Returns: number
                            },
 "claim_due_reminders":
-{ Args: { "max_members": number }; Returns: {
+{ Args: { "max_requests": number }; Returns: {
               "apple_pass_ids": (string)[],"google_pass_ids": (string)[],"member_id": string,"program_name": string,"reminder": string
             }[]
                            },
