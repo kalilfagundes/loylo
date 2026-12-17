@@ -29,6 +29,10 @@ Built with [TanStack Start](https://tanstack.com/start) on Cloudflare Workers an
 - **Messages**: merchants send a short message to every card of a program, with a preview. It
   shows on the card and notifies customers; the database allows one message per 24 hours and a
   monthly cap set by the deployment.
+- **Stores**: a program's admins add up to 10 store locations, pasted from Google Maps or read
+  from the browser. Near a store, iPhones may suggest the card on the lock screen with the
+  store's text, and Google Wallet may send its own notification. The phone decides whether to
+  show it.
 
 Each wallet is optional: without its configuration, its button does not show.
 

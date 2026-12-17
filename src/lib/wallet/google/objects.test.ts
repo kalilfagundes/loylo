@@ -70,3 +70,38 @@ describe("stamp cards", () => {
 		);
 	});
 });
+
+describe("store locations", () => {
+	const program = {
+		classSuffix: "program-1",
+		programName: "Café de la Place",
+		backgroundColor: "#1d4fd7",
+		logoUrl: "https://cdn.example.org/logo.png",
+	};
+
+	it("puts the stores on the class, where they trigger Google's nearby notification", () => {
+		const loyaltyClass = buildLoyaltyClass(
+			{
+				...program,
+				locations: [
+					{
+						latitude: 48.8566,
+						longitude: 2.3522,
+						message: "Your coffee is around the corner.",
+					},
+				],
+			},
+			options,
+		);
+
+		expect(loyaltyClass.merchantLocations).toEqual([
+			{ latitude: 48.8566, longitude: 2.3522 },
+		]);
+	});
+
+	it("sends an empty list without stores, so an update removes them", () => {
+		const loyaltyClass = buildLoyaltyClass(program, options);
+
+		expect(loyaltyClass.merchantLocations).toEqual([]);
+	});
+});

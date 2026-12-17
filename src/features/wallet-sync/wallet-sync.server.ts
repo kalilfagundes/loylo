@@ -107,6 +107,16 @@ export function syncProgramWallets(
 	);
 }
 
+/** Brings every pass of the program up to date after a change to its stores. */
+export function syncProgramLocationsToWallets(
+	supabase: Supabase,
+	program: ProgramToSync,
+): Promise<WalletSyncResult> {
+	return syncEachWallet((wallet) =>
+		wallet.syncProgramLocations(supabase, program),
+	);
+}
+
 /** Shows the program's new message on every pass and notifies their holders. */
 export function sendProgramMessageToWallets(
 	supabase: Supabase,

@@ -3,6 +3,11 @@ import { createServerFn } from "@tanstack/react-start";
 
 import { authMiddleware } from "#/features/auth/auth.middleware";
 import {
+	programLocationsFormSchema,
+	readProgramLocations,
+	sameLocations,
+} from "#/features/programs/program-locations";
+import {
 	PROGRAM_FIELD_NAMES,
 	type ProgramFields,
 	programFieldsSchema,
@@ -25,7 +30,10 @@ import {
 import { DEFAULT_STAMP_CARD_SIZE } from "#/features/programs/stamp-card";
 import { requireProgramAdmin } from "#/features/team/team.server";
 import { PROGRAM_TO_SYNC_COLUMNS } from "#/features/wallet-sync/wallet-sync";
-import { syncProgramWallets } from "#/features/wallet-sync/wallet-sync.server";
+import {
+	syncProgramLocationsToWallets,
+	syncProgramWallets,
+} from "#/features/wallet-sync/wallet-sync.server";
 import { databaseError } from "#/lib/supabase/errors.server";
 
 /**
@@ -343,4 +351,90 @@ export const retryProgramWalletSync = createServerFn({ method: "POST" })
 			throw notFound();
 		}
 		return { walletSync: await syncProgramWallets(context.supabase, row) };
+	});
+
+/** The program's row to sync, once the signed-in user is one of its admins. */
+async function readProgramToSync(
+	supabase: Parameters<typeof requireProgramAdmin>[0],
+	programId: string,
+	userId: string,
+	action: string,
+) {
+	await requireProgramAdmin(supabase, programId, userId);
+	const { data: row, error } = await supabase
+		.from("programs")
+		.select(PROGRAM_TO_SYNC_COLUMNS)
+		.eq("id", programId)
+		.maybeSingle();
+	if (error) {
+		throw databaseError(action, error);
+	}
+	if (!row) {
+		throw notFound();
+	}
+	return row;
+}
+
+/**
+ * Saves the program's stores, then updates every pass: Apple devices
+ * download them again, and the Google class carries them. Unchanged stores
+ * are not saved again, but still synced: saving again retries a failed sync,
+ * like `retryProgramLocationsSync`.
+ */
+export const updateProgramLocations = createServerFn({ method: "POST" })
+	.middleware([authMiddleware])
+	.validator((data: unknown) =>
+		programIdSchema
+			.extend({ locations: programLocationsFormSchema })
+			.parse(data),
+	)
+	.handler(async ({ data: { programId, locations }, context }) => {
+		const current = await readProgramToSync(
+			context.supabase,
+			programId,
+			context.userId,
+			"save the stores",
+		);
+		if (sameLocations(readProgramLocations(current.locations), locations)) {
+			// No new `updated_at`: devices already up to date download nothing.
+			return {
+				changed: false,
+				walletSync: await syncProgramLocationsToWallets(
+					context.supabase,
+					current,
+				),
+			};
+		}
+		const { data: row, error } = await context.supabase
+			.from("programs")
+			.update({ locations })
+			.eq("id", programId)
+			.select(PROGRAM_TO_SYNC_COLUMNS)
+			.maybeSingle();
+		if (error) {
+			throw databaseError("save the stores", error);
+		}
+		if (!row) {
+			throw notFound();
+		}
+		return {
+			changed: true,
+			walletSync: await syncProgramLocationsToWallets(context.supabase, row),
+		};
+	});
+
+/** Sends the program's stores to all its passes again, after a sync failed. */
+export const retryProgramLocationsSync = createServerFn({ method: "POST" })
+	.middleware([authMiddleware])
+	.validator(programIdSchema)
+	.handler(async ({ data: { programId }, context }) => {
+		const row = await readProgramToSync(
+			context.supabase,
+			programId,
+			context.userId,
+			"update the cards",
+		);
+		return {
+			walletSync: await syncProgramLocationsToWallets(context.supabase, row),
+		};
 	});

@@ -48,6 +48,7 @@ request.
 | Branch | Change | Upstream |
 | --- | --- | --- |
 | `feat/variable-stamp-card-size` | Each stamp program picks its card size, 3 to 20 | Not proposed yet |
+| `feat/store-locations` | Up to 10 stores per program; wallets show the card near them | Not proposed yet |
 
 ## Local development on Windows
 

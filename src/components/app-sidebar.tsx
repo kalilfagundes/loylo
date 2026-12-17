@@ -6,6 +6,7 @@ import type { TeamProgramView } from "#/features/programs/programs.server";
 import { ChartColumnIcon } from "@/components/animate-ui/icons/chart-column";
 import { CreditCardIcon } from "@/components/animate-ui/icons/credit-card";
 import { ForwardIcon } from "@/components/animate-ui/icons/forward";
+import { MapPinIcon } from "@/components/animate-ui/icons/map-pin";
 import { MessageSquareIcon } from "@/components/animate-ui/icons/message-square";
 import { SettingsIcon } from "@/components/animate-ui/icons/settings";
 import { UsersIcon } from "@/components/animate-ui/icons/users";
@@ -90,6 +91,12 @@ const programLinks = [
 		title: "Team",
 		to: "/programs/$programId/team",
 		icon: UsersRoundIcon,
+	},
+	{
+		title: "Stores",
+		to: "/programs/$programId/locations",
+		icon: MapPinIcon,
+		adminOnly: true,
 	},
 	{
 		title: "Settings",

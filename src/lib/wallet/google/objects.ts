@@ -6,6 +6,7 @@ import {
 	type PassBalance,
 	passBalanceSchema,
 } from "#/lib/wallet/balance";
+import { walletLocationsSchema } from "#/lib/wallet/locations";
 
 /**
  * Builders for Google Wallet loyalty classes (one per program) and objects
@@ -34,6 +35,8 @@ export const loyaltyClassInputSchema = z.object({
 	message: z.string().trim().min(1).max(100).nullish(),
 	/** What a full stamp card gives; stamp cards only. */
 	stampReward: z.string().trim().min(1).max(40).nullish(),
+	/** The program's stores: Android notifies holders who stay near one. */
+	locations: walletLocationsSchema.default([]),
 });
 
 export type LoyaltyClassInput = z.input<typeof loyaltyClassInputSchema>;
@@ -83,6 +86,8 @@ export interface GoogleLoyaltyClass {
 	messages?: GoogleMessage[];
 	rewardsTierLabel?: string;
 	rewardsTier?: string;
+	/** Replaces the deprecated `locations`, which no longer notifies. */
+	merchantLocations: { latitude: number; longitude: number }[];
 }
 
 export interface GoogleLoyaltyPoints {
@@ -167,6 +172,7 @@ export function buildLoyaltyClass(
 		logoUrl,
 		message,
 		stampReward,
+		locations,
 	} = loyaltyClassInputSchema.parse(input);
 
 	return {
@@ -191,6 +197,11 @@ export function buildLoyaltyClass(
 		...(stampReward
 			? { rewardsTierLabel: "Reward", rewardsTier: stampReward }
 			: {}),
+		// Google writes its own notification: the message is Apple's only.
+		merchantLocations: locations.map(({ latitude, longitude }) => ({
+			latitude,
+			longitude,
+		})),
 	};
 }
 
