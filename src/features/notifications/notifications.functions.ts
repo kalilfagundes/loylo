@@ -99,10 +99,25 @@ export const sendNotification = createServerFn({ method: "POST" })
 			throw notFound();
 		}
 
+		// Read again: the class is rebuilt from this row, and a change saved
+		// since the first read (its stores, say) must not be overwritten.
+		const { data: current, error: currentError } = await context.supabase
+			.from("programs")
+			.select(PROGRAM_TO_SYNC_COLUMNS)
+			.eq("id", program.id)
+			.maybeSingle();
+		if (currentError) {
+			console.error(
+				"Could not read the program again",
+				currentError.code,
+				currentError.message,
+			);
+		}
+
 		return {
 			notification: toNotificationView(notification),
 			walletSync: await sendProgramMessageToWallets(context.supabase, {
-				...program,
+				...(current ?? program),
 				wallet_message: notification.message,
 			}),
 		};

@@ -3,7 +3,7 @@ import { z } from "zod";
 
 import type { WalletProvider } from "#/features/members/members.schemas";
 import { toPassBalance } from "#/features/members/pass-balance";
-import { programLocationsSchema } from "#/features/programs/program-locations";
+import { readProgramLocations } from "#/features/programs/program-locations";
 import type { ProgramImageName } from "#/features/programs/programs.schemas";
 import {
 	downloadProgramImage,
@@ -184,7 +184,7 @@ export async function createApplePassFile(
 				backgroundColor: program.background_color,
 				message: program.wallet_message,
 				stampReward: program.stamp_reward,
-				locations: programLocationsSchema.parse(program.locations),
+				locations: readProgramLocations(program.locations),
 			},
 			member: { name: memberName(pass), balance },
 			pass: {
@@ -199,9 +199,11 @@ export async function createApplePassFile(
 
 /**
  * Creates or refreshes the member's Google Wallet object, then returns the
- * link that saves it. The class is synced first: it may be missing (Google
- * was down or not configured when the program was saved). Both writes are
- * idempotent, so opening the link again retries after a failure.
+ * link that saves it. The class is created first if missing (Google was down
+ * or not configured when the program was saved), but an existing one is left
+ * alone: this program row may be older than a save happening meanwhile, and
+ * only saves and their retries update the class. Both writes are idempotent,
+ * so opening the link again retries after a failure.
  */
 export async function createGoogleSaveUrl(
 	supabase: Supabase,
@@ -209,7 +211,9 @@ export async function createGoogleSaveUrl(
 	config: GoogleWalletConfig,
 ): Promise<string> {
 	const { program } = pass.member;
-	const classSync = await syncGoogleLoyaltyClass(supabase, program);
+	const classSync = await syncGoogleLoyaltyClass(supabase, program, {
+		replace: false,
+	});
 	if (classSync !== "synced") {
 		throw new Error(`Google Wallet class not synced (${classSync})`);
 	}

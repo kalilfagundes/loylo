@@ -4,15 +4,23 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select plan(9);
+select plan(14);
 
 insert into auth.users (id, email)
-values ('00000000-0000-0000-0000-000000000001', 'owner@example.com');
+values
+  ('00000000-0000-0000-0000-000000000001', 'owner@example.com'),
+  ('00000000-0000-0000-0000-000000000002', 'member@example.com');
 
 insert into public.programs (id, owner_id, name, background_color)
 values (
   '10000000-0000-0000-0000-000000000001',
   '00000000-0000-0000-0000-000000000001', 'Corner Café', '#0f766e'
+);
+
+insert into public.program_members (program_id, user_id, role)
+values (
+  '10000000-0000-0000-0000-000000000001',
+  '00000000-0000-0000-0000-000000000002', 'member'
 );
 
 -- Saves `locations` on the program, as its owner does from the dashboard.
@@ -49,6 +57,14 @@ set local request.jwt.claims = '{"sub": "00000000-0000-0000-0000-000000000001", 
 select lives_ok(
   $$ select pg_temp.save_locations(jsonb_build_array(pg_temp.store())) $$,
   'the owner saves a store'
+);
+
+select throws_ok(
+  $$ select pg_temp.save_locations(
+    (select jsonb_agg(pg_temp.store()) from generate_series(1, 11))
+  ) $$,
+  '23514', null,
+  'the owner cannot save more than 10 stores either'
 );
 
 reset role;
@@ -96,6 +112,37 @@ select throws_ok(
   $$ select pg_temp.save_locations('{"name": "Main street"}') $$,
   '23514', null,
   'the stores are a list'
+);
+
+select throws_ok(
+  $$ select pg_temp.save_locations(jsonb_build_array(pg_temp.store(jsonb_build_object('name', E'\t')))) $$,
+  '23514', null,
+  'a name of invisible spaces is refused, as the app refuses it'
+);
+
+select throws_ok(
+  $$ select pg_temp.save_locations(jsonb_build_array(pg_temp.store(jsonb_build_object('message', E'Hi\u00a0')))) $$,
+  '23514', null,
+  'a message ending in a non-breaking space is refused'
+);
+
+select throws_ok(
+  $$ select pg_temp.save_locations(jsonb_build_array(pg_temp.store('{"name": " Pituba"}'))) $$,
+  '23514', null,
+  'a name starting with a space is refused: the app saves it trimmed'
+);
+
+set local role authenticated;
+set local request.jwt.claims = '{"sub": "00000000-0000-0000-0000-000000000002", "role": "authenticated"}';
+
+select pg_temp.save_locations('[]');
+
+reset role;
+
+select isnt(
+  (select locations from public.programs where id = '10000000-0000-0000-0000-000000000001'),
+  '[]'::jsonb,
+  'a team member who is not an admin cannot change the stores'
 );
 
 select * from finish();

@@ -1,12 +1,14 @@
 import { type FormEvent, useId, useRef, useState } from "react";
 
 import {
+	defaultLocationMessage,
 	formatCoordinates,
 	MAX_PROGRAM_LOCATIONS,
 	type ProgramLocation,
 	type ProgramLocationFormRow,
 	parseCoordinates,
 	programLocationsFormSchema,
+	roundCoordinates,
 } from "#/features/programs/program-locations";
 import { FormAlert } from "@/components/form-alert";
 import { FormField } from "@/components/form-field";
@@ -19,6 +21,9 @@ interface Row extends ProgramLocationFormRow {
 	/** Keeps React's identity of a row while others are removed. */
 	key: string;
 }
+
+/** A browser position less precise than this may be another street. */
+const MAX_ACCURACY_METERS = 100;
 
 // Deterministic keys: the server renders the same rows as the browser.
 function toRow(location: ProgramLocation, index: number): Row {
@@ -35,23 +40,24 @@ function emptyRow(programName: string, key: string): Row {
 		key,
 		name: "",
 		coordinates: "",
-		message: `${programName} is nearby.`.slice(0, 60),
+		message: defaultLocationMessage(programName),
 	};
 }
 
-/** Validation messages of each row, by row index then field. */
-function rowErrors(rows: Row[]): RowErrors[] | string | null {
+/** Validation messages of each row, by row key then field. */
+function rowErrors(rows: Row[]): Record<string, RowErrors> | string | null {
 	const result = programLocationsFormSchema.safeParse(rows);
 	if (result.success) {
 		return null;
 	}
-	const errors: RowErrors[] = rows.map(() => ({}));
+	const errors: Record<string, RowErrors> = {};
 	for (const issue of result.error.issues) {
 		const [index, field] = issue.path;
 		if (typeof index !== "number" || typeof field !== "string") {
 			return issue.message;
 		}
-		errors[index][field as RowField] ??= issue.message;
+		const key = rows[index].key;
+		errors[key] = { [field]: issue.message, ...errors[key] };
 	}
 	return errors;
 }
@@ -70,25 +76,28 @@ export function LocationsForm({
 	onSubmit: (rows: ProgramLocationFormRow[]) => Promise<void>;
 }) {
 	const [rows, setRows] = useState<Row[]>(() => initialLocations.map(toRow));
-	const [errors, setErrors] = useState<RowErrors[]>([]);
+	const [errors, setErrors] = useState<Record<string, RowErrors>>({});
 	const [formError, setFormError] = useState<string | null>(null);
 	const [pending, setPending] = useState(false);
 	const addedRows = useRef(0);
 
-	function updateRow(index: number, changes: Partial<ProgramLocationFormRow>) {
+	// By key: a location read by the browser may arrive after rows moved.
+	function updateRow(key: string, changes: Partial<ProgramLocationFormRow>) {
 		setRows((current) =>
-			current.map((row, rowIndex) =>
-				rowIndex === index ? { ...row, ...changes } : row,
-			),
+			current.map((row) => (row.key === key ? { ...row, ...changes } : row)),
 		);
-		setErrors((current) =>
-			current.map((rowError, rowIndex) => (rowIndex === index ? {} : rowError)),
-		);
+		setErrors((current) => {
+			const rowError = { ...current[key] };
+			for (const field of Object.keys(changes) as RowField[]) {
+				delete rowError[field];
+			}
+			return { ...current, [key]: rowError };
+		});
 	}
 
-	function removeRow(index: number) {
-		setRows((current) => current.filter((_, rowIndex) => rowIndex !== index));
-		setErrors((current) => current.filter((_, rowIndex) => rowIndex !== index));
+	function removeRow(key: string) {
+		setRows((current) => current.filter((row) => row.key !== key));
+		setErrors(({ [key]: _removed, ...others }) => others);
 	}
 
 	async function handleSubmit(event: FormEvent) {
@@ -98,7 +107,7 @@ export function LocationsForm({
 			setFormError(validation);
 			return;
 		}
-		setErrors(validation ?? []);
+		setErrors(validation ?? {});
 		setFormError(null);
 		if (validation) {
 			return;
@@ -122,49 +131,50 @@ export function LocationsForm({
 	}
 
 	return (
-		<form noValidate onSubmit={handleSubmit} className="flex flex-col gap-6">
-			<FormAlert>{formError}</FormAlert>
-			{rows.length === 0 ? (
-				<p className="rounded-2xl bg-muted px-4 py-3 text-muted-foreground text-sm">
-					No stores yet. Add one to show the card near it.
-				</p>
-			) : (
-				<ol className="flex flex-col gap-4">
-					{rows.map((row, index) => (
-						<li key={row.key}>
-							<LocationFields
-								index={index}
-								row={row}
-								errors={errors[index] ?? {}}
-								onChange={(changes) => updateRow(index, changes)}
-								onRemove={() => removeRow(index)}
-							/>
-						</li>
-					))}
-				</ol>
-			)}
-			<div className="flex flex-wrap gap-2">
-				<Button
-					type="button"
-					variant="outline"
-					disabled={rows.length >= MAX_PROGRAM_LOCATIONS}
-					onClick={() => {
-						addedRows.current += 1;
-						const key = `added-${addedRows.current}`;
-						setRows((current) => [...current, emptyRow(programName, key)]);
-					}}
-				>
-					Add a store
-				</Button>
-				<Button type="submit" disabled={pending}>
-					{pending ? "Saving…" : "Save stores"}
-				</Button>
-			</div>
-			{rows.length >= MAX_PROGRAM_LOCATIONS ? (
-				<p className="text-muted-foreground text-sm">
-					Wallets take at most {MAX_PROGRAM_LOCATIONS} stores per card.
-				</p>
-			) : null}
+		<form noValidate onSubmit={handleSubmit}>
+			{/* Locked while saving: the saved stores then replace the form. */}
+			<fieldset disabled={pending} className="flex min-w-0 flex-col gap-6">
+				<FormAlert>{formError}</FormAlert>
+				{rows.length === 0 ? (
+					<p className="rounded-2xl bg-muted px-4 py-3 text-muted-foreground text-sm">
+						No stores yet. Add one to show the card near it.
+					</p>
+				) : (
+					<ol className="flex flex-col gap-4">
+						{rows.map((row, index) => (
+							<li key={row.key}>
+								<LocationFields
+									index={index}
+									row={row}
+									errors={errors[row.key] ?? {}}
+									onChange={(changes) => updateRow(row.key, changes)}
+									onRemove={() => removeRow(row.key)}
+								/>
+							</li>
+						))}
+					</ol>
+				)}
+				<div className="flex flex-wrap gap-2">
+					<Button
+						type="button"
+						variant="outline"
+						disabled={rows.length >= MAX_PROGRAM_LOCATIONS}
+						onClick={() => {
+							addedRows.current += 1;
+							const key = `added-${addedRows.current}`;
+							setRows((current) => [...current, emptyRow(programName, key)]);
+						}}
+					>
+						Add a store
+					</Button>
+					<Button type="submit">{pending ? "Saving…" : "Save stores"}</Button>
+				</div>
+				{rows.length >= MAX_PROGRAM_LOCATIONS ? (
+					<p className="text-muted-foreground text-sm">
+						Wallets take at most {MAX_PROGRAM_LOCATIONS} stores per card.
+					</p>
+				) : null}
+			</fieldset>
 		</form>
 	);
 }
@@ -184,6 +194,7 @@ function LocationFields({
 }) {
 	const [locating, setLocating] = useState(false);
 	const [locateError, setLocateError] = useState<string | null>(null);
+	const [accuracy, setAccuracy] = useState<number | null>(null);
 	const point = parseCoordinates(row.coordinates);
 	const fieldId = useId();
 
@@ -194,16 +205,24 @@ function LocationFields({
 		}
 		setLocating(true);
 		setLocateError(null);
+		setAccuracy(null);
 		navigator.geolocation.getCurrentPosition(
 			({ coords }) => {
 				setLocating(false);
 				// Rounded like pasted coordinates.
-				const point = parseCoordinates(
-					`${coords.latitude}, ${coords.longitude}`,
-				);
-				if (point) {
-					onChange({ coordinates: formatCoordinates(point) });
+				const point = roundCoordinates(coords.latitude, coords.longitude);
+				if (!point) {
+					setLocateError(
+						"Your location is not available. Paste the coordinates instead.",
+					);
+					return;
 				}
+				onChange({ coordinates: formatCoordinates(point) });
+				setAccuracy(
+					coords.accuracy > MAX_ACCURACY_METERS
+						? Math.round(coords.accuracy)
+						: null,
+				);
 			},
 			() => {
 				setLocating(false);
@@ -234,15 +253,19 @@ function LocationFields({
 					name="coordinates"
 					label="Coordinates"
 					placeholder="-12.9981, -38.4561"
-					inputMode="decimal"
+					description={
+						accuracy
+							? `Your browser placed you within about ${accuracy} m: check the point on the map.`
+							: "In Google Maps, right-click the store and click the coordinates to copy them."
+					}
 					value={row.coordinates}
 					error={errors.coordinates ?? locateError ?? undefined}
-					onChange={(event) => onChange({ coordinates: event.target.value })}
+					onChange={(event) => {
+						setLocateError(null);
+						setAccuracy(null);
+						onChange({ coordinates: event.target.value });
+					}}
 				/>
-				<p className="text-muted-foreground text-sm">
-					In Google Maps, right-click the store and click the coordinates to
-					copy them.
-				</p>
 				<div className="flex flex-wrap items-center gap-3">
 					<Button
 						type="button"

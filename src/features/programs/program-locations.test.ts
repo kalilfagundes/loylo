@@ -1,8 +1,13 @@
 import { describe, expect, it } from "vitest";
 
 import {
+	defaultLocationMessage,
+	formatCoordinates,
 	parseCoordinates,
 	programLocationsFormSchema,
+	readProgramLocations,
+	roundCoordinates,
+	sameLocations,
 } from "#/features/programs/program-locations";
 
 describe("parseCoordinates", () => {
@@ -63,5 +68,95 @@ describe("programLocationsFormSchema", () => {
 			programLocationsFormSchema.safeParse(Array(11).fill(store)).success,
 		).toBe(false);
 		expect(programLocationsFormSchema.safeParse([]).success).toBe(true);
+	});
+});
+
+describe("readProgramLocations", () => {
+	const store = {
+		name: "Pituba",
+		latitude: -12.9981,
+		longitude: -38.4561,
+		message: "Your barber is around the corner.",
+	};
+
+	it("reads the saved stores", () => {
+		expect(readProgramLocations([store])).toEqual([store]);
+	});
+
+	it("skips a store the wallets could not show, instead of failing every page", () => {
+		expect(
+			readProgramLocations([{ ...store, name: "\t" }, store, { latitude: 1 }]),
+		).toEqual([store]);
+	});
+
+	it("reads anything but a list as no stores", () => {
+		expect(readProgramLocations({ name: "Pituba" })).toEqual([]);
+		expect(readProgramLocations(null)).toEqual([]);
+	});
+
+	it("keeps at most 10 stores", () => {
+		expect(readProgramLocations(Array(12).fill(store))).toHaveLength(10);
+	});
+});
+
+describe("formatCoordinates", () => {
+	it("never writes a coordinate in exponent notation", () => {
+		expect(formatCoordinates({ latitude: 1e-7, longitude: -0.000001 })).toBe(
+			"0, -0.000001",
+		);
+	});
+
+	it("drops trailing zeros", () => {
+		expect(formatCoordinates({ latitude: -12.998, longitude: 2.5 })).toBe(
+			"-12.998, 2.5",
+		);
+	});
+});
+
+describe("roundCoordinates", () => {
+	it("rounds a browser position like pasted coordinates", () => {
+		expect(roundCoordinates(4.2e-7, -38.45612345)).toEqual({
+			latitude: 0,
+			longitude: -38.456123,
+		});
+	});
+});
+
+describe("defaultLocationMessage", () => {
+	it("names the program when it fits on the lock screen", () => {
+		expect(defaultLocationMessage("GEN Barber")).toBe("GEN Barber is nearby.");
+	});
+
+	it("falls back to a generic text instead of cutting the name", () => {
+		const message = defaultLocationMessage(`${"a".repeat(59)}🍕`);
+
+		expect(message).toBe("Your loyalty card is nearby.");
+	});
+});
+
+describe("sameLocations", () => {
+	const pituba = {
+		name: "Pituba",
+		latitude: -12.9981,
+		longitude: -38.4561,
+		message: "Your barber is around the corner.",
+	};
+
+	it("says two lists hold the same stores whatever their key order", () => {
+		const { message, longitude, latitude, name } = pituba;
+
+		expect(
+			sameLocations([pituba], [{ message, longitude, latitude, name }]),
+		).toBe(true);
+	});
+
+	it("tells a changed or reordered list apart", () => {
+		const barra = { ...pituba, name: "Barra" };
+
+		expect(sameLocations([pituba], [{ ...pituba, latitude: -12.9982 }])).toBe(
+			false,
+		);
+		expect(sameLocations([pituba, barra], [barra, pituba])).toBe(false);
+		expect(sameLocations([pituba], [])).toBe(false);
 	});
 });

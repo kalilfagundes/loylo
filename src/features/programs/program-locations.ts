@@ -25,9 +25,62 @@ export const programLocationsSchema = z
 
 export type ProgramLocation = z.output<typeof programLocationSchema>;
 
+/**
+ * The stores saved on a program. A store the wallets could not show is
+ * skipped: it must not break every page that reads the program.
+ */
+export function readProgramLocations(value: unknown): ProgramLocation[] {
+	if (!Array.isArray(value)) {
+		return [];
+	}
+	return value
+		.flatMap((store) => {
+			const parsed = programLocationSchema.safeParse(store);
+			return parsed.success ? [parsed.data] : [];
+		})
+		.slice(0, MAX_PROGRAM_LOCATIONS);
+}
+
+/** Whether both lists hold the same stores, in the same order. */
+export function sameLocations(
+	a: ProgramLocation[],
+	b: ProgramLocation[],
+): boolean {
+	return (
+		a.length === b.length &&
+		a.every(
+			(store, index) =>
+				store.name === b[index].name &&
+				store.latitude === b[index].latitude &&
+				store.longitude === b[index].longitude &&
+				store.message === b[index].message,
+		)
+	);
+}
+
 /** Six decimals place a point within about 10 cm. */
 function roundCoordinate(value: number): number {
-	return Math.round(value * 1e6) / 1e6;
+	// `+ 0` turns -0 into 0.
+	return Math.round(value * 1e6) / 1e6 + 0;
+}
+
+/** A point rounded like pasted coordinates, or `null` off the globe. */
+export function roundCoordinates(
+	latitude: number,
+	longitude: number,
+): { latitude: number; longitude: number } | null {
+	if (
+		!Number.isFinite(latitude) ||
+		!Number.isFinite(longitude) ||
+		Math.abs(latitude) > 90 ||
+		Math.abs(longitude) > 180
+	) {
+		return null;
+	}
+	return {
+		latitude: roundCoordinate(latitude),
+		longitude: roundCoordinate(longitude),
+	};
 }
 
 /**
@@ -41,15 +94,12 @@ export function parseCoordinates(
 	if (!match) {
 		return null;
 	}
-	const latitude = Number(match[1]);
-	const longitude = Number(match[2]);
-	if (Math.abs(latitude) > 90 || Math.abs(longitude) > 180) {
-		return null;
-	}
-	return {
-		latitude: roundCoordinate(latitude),
-		longitude: roundCoordinate(longitude),
-	};
+	return roundCoordinates(Number(match[1]), Number(match[2]));
+}
+
+/** Six decimals at most, never in exponent notation ("1e-7"). */
+function formatCoordinate(value: number): string {
+	return String(Number(value.toFixed(6)) + 0);
 }
 
 /** "latitude, longitude", the way the form shows a saved store. */
@@ -57,7 +107,20 @@ export function formatCoordinates(location: {
 	latitude: number;
 	longitude: number;
 }): string {
-	return `${location.latitude}, ${location.longitude}`;
+	return `${formatCoordinate(location.latitude)}, ${formatCoordinate(location.longitude)}`;
+}
+
+const MAX_MESSAGE_LENGTH = 60;
+
+/**
+ * The lock screen text a new store starts with. A program name too long for
+ * it gives a generic text: a cut name would reach customers.
+ */
+export function defaultLocationMessage(programName: string): string {
+	const message = `${programName} is nearby.`;
+	return Array.from(message).length <= MAX_MESSAGE_LENGTH
+		? message
+		: "Your loyalty card is nearby.";
 }
 
 const COORDINATES_EXAMPLE = "-12.9981, -38.4561";

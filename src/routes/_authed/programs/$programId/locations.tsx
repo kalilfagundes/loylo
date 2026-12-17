@@ -7,8 +7,14 @@ import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
 
 import { LocationsForm } from "#/features/programs/components/locations-form";
-import { updateProgramLocations } from "#/features/programs/programs.functions";
+import {
+	retryProgramLocationsSync,
+	updateProgramLocations,
+} from "#/features/programs/programs.functions";
+import type { ProgramView } from "#/features/programs/programs.server";
+import type { WalletSyncResult } from "#/features/wallet-sync/wallet-sync";
 import { FormAlert } from "@/components/form-alert";
+import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 
 const programRoute = getRouteApi("/_authed/programs/$programId");
@@ -19,9 +25,6 @@ export const Route = createFileRoute("/_authed/programs/$programId/locations")({
 
 function LocationsPage() {
 	const program = programRoute.useLoaderData();
-	const router = useRouter();
-	const updateLocationsFn = useServerFn(updateProgramLocations);
-	const [syncFailed, setSyncFailed] = useState(false);
 
 	if (program.role !== "admin") {
 		return (
@@ -45,25 +48,82 @@ function LocationsPage() {
 					location permissions: treat it as a bonus, not a guaranteed message.
 				</p>
 			</div>
-			<FormAlert>
-				{syncFailed
-					? "The stores are saved, but some wallet cards could not be updated. Save again to retry."
-					: null}
-			</FormAlert>
+			{/* One program's state never shows on another's page. */}
+			<ProgramLocations key={program.id} program={program} />
+		</section>
+	);
+}
+
+function ProgramLocations({ program }: { program: ProgramView }) {
+	const router = useRouter();
+	const updateLocationsFn = useServerFn(updateProgramLocations);
+	const [syncFailed, setSyncFailed] = useState(false);
+
+	return (
+		<>
+			{syncFailed ? (
+				<SyncFailedNotice
+					programId={program.id}
+					onRetried={(walletSync) => setSyncFailed(walletSync === "failed")}
+				/>
+			) : null}
 			<LocationsForm
 				// Saved stores come back rounded: the form starts again from them.
-				key={`${program.id}:${JSON.stringify(program.locations)}`}
+				key={JSON.stringify(program.locations)}
 				programName={program.name}
 				initialLocations={program.locations}
 				onSubmit={async (locations) => {
-					const { walletSync } = await updateLocationsFn({
+					const { changed, walletSync } = await updateLocationsFn({
 						data: { programId: program.id, locations },
 					});
+					if (!changed) {
+						toast.add({ type: "info", title: "No changes to save." });
+						return;
+					}
 					await router.invalidate();
 					setSyncFailed(walletSync === "failed");
 					toast.add({ type: "success", title: "Stores saved." });
 				}}
 			/>
-		</section>
+		</>
+	);
+}
+
+/** The stores are saved, but some wallets could not be reached. */
+function SyncFailedNotice({
+	programId,
+	onRetried,
+}: {
+	programId: string;
+	onRetried: (walletSync: WalletSyncResult) => void;
+}) {
+	const retryFn = useServerFn(retryProgramLocationsSync);
+	const [pending, setPending] = useState(false);
+
+	async function retry() {
+		setPending(true);
+		try {
+			const { walletSync } = await retryFn({ data: { programId } });
+			if (walletSync !== "failed") {
+				toast.add({ type: "success", title: "Cards updated." });
+			}
+			onRetried(walletSync);
+		} catch {
+			onRetried("failed");
+		} finally {
+			setPending(false);
+		}
+	}
+
+	return (
+		<div className="flex flex-col items-start gap-2">
+			<FormAlert>
+				The stores are saved, but some wallet cards could not be updated: they
+				may not show them yet.
+			</FormAlert>
+			<Button variant="outline" size="sm" disabled={pending} onClick={retry}>
+				{pending ? "Updating…" : "Update the cards again"}
+			</Button>
+		</div>
 	);
 }

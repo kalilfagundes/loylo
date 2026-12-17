@@ -2,7 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import {
 	type ProgramLocation,
-	programLocationsSchema,
+	readProgramLocations,
 } from "#/features/programs/program-locations";
 import {
 	MAX_PROGRAM_IMAGE_BYTES,
@@ -103,7 +103,7 @@ export function toProgramView(
 		stampReward: row.stamp_reward,
 		// An icon removed from the catalog shows as none: the form asks again.
 		stampIcon: stampIconSchema.safeParse(row.stamp_icon).data ?? null,
-		locations: programLocationsSchema.parse(row.locations),
+		locations: readProgramLocations(row.locations),
 	};
 }
 
@@ -346,6 +346,8 @@ export async function removeOwnerImages(
 /**
  * Creates or updates the program's Google Wallet class. Never throws: the
  * program is saved either way, and saving it again retries the sync.
+ * With `replace: false`, an existing class is left as it is: a caller holding
+ * a row read earlier must not overwrite a newer class.
  */
 export async function syncGoogleLoyaltyClass(
 	supabase: Supabase,
@@ -359,6 +361,7 @@ export async function syncGoogleLoyaltyClass(
 		| "stamp_reward"
 		| "locations"
 	>,
+	{ replace = true }: { replace?: boolean } = {},
 ): Promise<WalletSyncResult> {
 	const config = getOptionalGoogleWalletConfig();
 	if (!config || !row.logo_path) {
@@ -373,13 +376,14 @@ export async function syncGoogleLoyaltyClass(
 				logoUrl: imageUrl(supabase, row.logo_path, "google-logo.png"),
 				message: row.wallet_message,
 				stampReward: row.stamp_reward,
-				locations: programLocationsSchema.parse(row.locations),
+				locations: readProgramLocations(row.locations),
 			},
 			config,
 		);
-		await createGoogleWalletClient(config.serviceAccount).upsertLoyaltyClass(
-			loyaltyClass,
-		);
+		const client = createGoogleWalletClient(config.serviceAccount);
+		await (replace
+			? client.upsertLoyaltyClass(loyaltyClass)
+			: client.insertLoyaltyClass(loyaltyClass));
 		return "synced";
 	} catch (error) {
 		console.error("Google Wallet class sync failed", row.id, error);

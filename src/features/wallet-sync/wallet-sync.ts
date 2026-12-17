@@ -50,6 +50,14 @@ export interface WalletSync {
 		supabase: SupabaseClient<Database>,
 		program: ProgramToSync,
 	): Promise<WalletSyncResult>;
+	/**
+	 * After a change to the program's stores, which only the program-level
+	 * pass data carries: cheaper than `syncProgramPasses`.
+	 */
+	syncProgramLocations(
+		supabase: SupabaseClient<Database>,
+		program: ProgramToSync,
+	): Promise<WalletSyncResult>;
 	/** After a new `wallet_message`: shows it on all passes and notifies their holders. */
 	sendProgramMessage(
 		supabase: SupabaseClient<Database>,

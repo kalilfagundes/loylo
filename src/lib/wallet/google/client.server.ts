@@ -145,6 +145,14 @@ export function createGoogleWalletClient(serviceAccount: GoogleServiceAccount) {
 			return upsert("loyaltyClass", loyaltyClass);
 		},
 
+		/** Inserts the class, leaving one that already exists as it is. */
+		async insertLoyaltyClass(loyaltyClass: GoogleLoyaltyClass): Promise<void> {
+			const inserted = await request("POST", "/loyaltyClass", loyaltyClass);
+			if (inserted.status !== 409) {
+				await expectOk(inserted);
+			}
+		},
+
 		upsertLoyaltyObject(loyaltyObject: GoogleLoyaltyObject): Promise<void> {
 			return upsert("loyaltyObject", loyaltyObject);
 		},

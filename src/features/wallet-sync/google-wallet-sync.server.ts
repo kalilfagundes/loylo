@@ -139,6 +139,9 @@ export const googleWalletSync: WalletSync = {
 		]);
 	},
 
+	// Stores are on the class only: objects need no update.
+	syncProgramLocations: syncGoogleLoyaltyClass,
+
 	async sendProgramMessage(supabase, program) {
 		const config = getOptionalGoogleWalletConfig();
 		if (!config || !program.wallet_message) {
