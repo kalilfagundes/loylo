@@ -22,6 +22,15 @@ interface Row extends ProgramLocationFormRow {
 	key: string;
 }
 
+/**
+ * How long to wait for the browser's location. Its own timeout starts only
+ * once the user allows it: a prompt left unanswered would wait forever.
+ */
+const LOCATE_TIMEOUT_MS = 20_000;
+
+const LOCATION_UNAVAILABLE =
+	"Your location is not available. Paste the coordinates instead.";
+
 /** A browser position less precise than this may be another street. */
 const MAX_ACCURACY_METERS = 100;
 
@@ -229,15 +238,31 @@ function LocationFields({
 		setLocating(true);
 		setLocateError(null);
 		setAccuracy(null);
+		// The first of the answer and the timeout wins; the other is ignored.
+		let settled = false;
+		function settle(): boolean {
+			if (settled) {
+				return false;
+			}
+			settled = true;
+			clearTimeout(timeout);
+			setLocating(false);
+			return true;
+		}
+		const timeout = setTimeout(() => {
+			if (settle()) {
+				setLocateError(LOCATION_UNAVAILABLE);
+			}
+		}, LOCATE_TIMEOUT_MS);
 		navigator.geolocation.getCurrentPosition(
 			({ coords }) => {
-				setLocating(false);
+				if (!settle()) {
+					return;
+				}
 				// Rounded like pasted coordinates.
 				const point = roundCoordinates(coords.latitude, coords.longitude);
 				if (!point) {
-					setLocateError(
-						"Your location is not available. Paste the coordinates instead.",
-					);
+					setLocateError(LOCATION_UNAVAILABLE);
 					return;
 				}
 				onChange({ coordinates: formatCoordinates(point) });
@@ -248,10 +273,9 @@ function LocationFields({
 				);
 			},
 			() => {
-				setLocating(false);
-				setLocateError(
-					"Your location is not available. Paste the coordinates instead.",
-				);
+				if (settle()) {
+					setLocateError(LOCATION_UNAVAILABLE);
+				}
 			},
 			{ enableHighAccuracy: true, timeout: 15_000 },
 		);

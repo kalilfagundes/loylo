@@ -209,13 +209,13 @@ export async function createGoogleSaveUrl(
 	pass: WalletPass,
 	config: GoogleWalletConfig,
 ): Promise<string> {
-	const { program } = pass.member;
-	// The class replaces Google's: build it from the program as it is now, not
-	// as read with the pass, so a save made meanwhile is not undone.
+	// The class replaces Google's: build it, and the object, from the program
+	// as it is now, not as read with the pass. A save landing between this
+	// read and the write can still be undone; the next save or link repairs it.
 	const { data: current, error } = await supabase
 		.from("programs")
 		.select(PROGRAM_TO_SYNC_COLUMNS)
-		.eq("id", program.id)
+		.eq("id", pass.member.program.id)
 		.maybeSingle();
 	if (error) {
 		console.error(
@@ -224,7 +224,8 @@ export async function createGoogleSaveUrl(
 			error.message,
 		);
 	}
-	const classSync = await syncGoogleLoyaltyClass(supabase, current ?? program);
+	const program = current ?? pass.member.program;
+	const classSync = await syncGoogleLoyaltyClass(supabase, program);
 	if (classSync !== "synced") {
 		throw new Error(`Google Wallet class not synced (${classSync})`);
 	}
