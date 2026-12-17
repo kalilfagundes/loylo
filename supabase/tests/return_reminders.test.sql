@@ -5,7 +5,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select plan(24);
+select plan(31);
 
 insert into auth.users (id, email)
 values
@@ -34,14 +34,15 @@ values ('10000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-0000000
 
 -- A member of `program_id` last seen `days` days ago, with a pass in each of
 -- `providers`, installed unless `installed` is false. Each Apple pass is on
--- `devices` devices.
+-- `devices` devices, and has the reminder field unless `fresh` is false.
 create function pg_temp.member(
   id uuid,
   program_id uuid,
   days integer,
   providers public.wallet_provider[] default '{apple,google}',
   installed boolean default true,
-  devices integer default 1
+  devices integer default 1,
+  fresh boolean default true
 )
 returns void
 language plpgsql
@@ -58,8 +59,11 @@ begin
   where members.id = member.id;
 
   foreach provider in array member.providers loop
-    insert into public.wallet_passes (member_id, provider, installed_at)
-    values (member.id, provider, case when member.installed then now() end)
+    insert into public.wallet_passes (member_id, provider, installed_at, reminder_field)
+    values (
+      member.id, provider, case when member.installed then now() end,
+      provider = 'apple' and member.fresh
+    )
     returning wallet_passes.id into pass_id;
     if provider = 'apple' then
       for _ in 1..member.devices loop
@@ -181,7 +185,7 @@ select is(
 
 delete from public.members;
 
-select pg_temp.member('20000000-0000-0000-0000-000000000003', '10000000-0000-0000-0000-000000000001', 29);
+select pg_temp.member('20000000-0000-0000-0000-000000000003', '10000000-0000-0000-0000-000000000001', 90);
 select pg_temp.member('20000000-0000-0000-0000-000000000004', '10000000-0000-0000-0000-000000000001', 90, installed => false);
 select pg_temp.member('20000000-0000-0000-0000-000000000005', '10000000-0000-0000-0000-000000000001', 90, '{}');
 select pg_temp.member('20000000-0000-0000-0000-000000000006', '10000000-0000-0000-0000-000000000003', 90);
@@ -200,6 +204,64 @@ select results_eq(
   $$ select member_id, apple_pass_ids, cardinality(google_pass_ids) from public.claim_due_reminders(40) $$,
   $$ values ('20000000-0000-0000-0000-000000000008'::uuid, '{}'::uuid[], 1) $$,
   'a member with only a Google pass has no Apple passes to notify'
+);
+
+-- Apple passes without the reminder field ------------------------------------------------
+
+delete from public.members;
+
+select pg_temp.member('20000000-0000-0000-0000-000000000051', '10000000-0000-0000-0000-000000000001', 60, fresh => false);
+
+select results_eq(
+  $$ select member_id, prepare, apple_pass_ids, google_pass_ids from public.claim_due_reminders(40) $$,
+  $$ values (
+    '20000000-0000-0000-0000-000000000051'::uuid, true,
+    pg_temp.passes('20000000-0000-0000-0000-000000000051', 'apple'), '{}'::uuid[]
+  ) $$,
+  'an Apple pass without the reminder field is downloaded again first'
+);
+
+select ok(
+  (select reminder is null from public.members where id = '20000000-0000-0000-0000-000000000051')
+  and (select reminder_field_requested_at = now() from public.wallet_passes
+       where member_id = '20000000-0000-0000-0000-000000000051' and provider = 'apple'),
+  'the member waits for the download, not reminded yet'
+);
+
+select is_empty(
+  $$ select * from public.claim_due_reminders(40) $$,
+  'devices get a day to download the pass'
+);
+
+update public.wallet_passes set reminder_field = true
+where member_id = '20000000-0000-0000-0000-000000000051' and provider = 'apple';
+
+select results_eq(
+  $$ select member_id, prepare from public.claim_due_reminders(40) $$,
+  $$ values ('20000000-0000-0000-0000-000000000051'::uuid, false) $$,
+  'once the pass is downloaded, the member is reminded'
+);
+
+select pg_temp.member('20000000-0000-0000-0000-000000000052', '10000000-0000-0000-0000-000000000001', 60, fresh => false);
+update public.wallet_passes set reminder_field_requested_at = now() - interval '25 hours'
+where member_id = '20000000-0000-0000-0000-000000000052' and provider = 'apple';
+
+select results_eq(
+  $$ select member_id, prepare from public.claim_due_reminders(40) $$,
+  $$ values ('20000000-0000-0000-0000-000000000052'::uuid, false) $$,
+  'a device that does not download the pass within a day does not hold the reminder back'
+);
+
+delete from public.members;
+
+-- Preparing costs 2 requests (the Apple devices), not 3 with the Google pass.
+select pg_temp.member('20000000-0000-0000-0000-000000000053', '10000000-0000-0000-0000-000000000001', 60, devices => 2, fresh => false);
+select pg_temp.member('20000000-0000-0000-0000-000000000054', '10000000-0000-0000-0000-000000000001', 50, '{google}');
+
+select results_eq(
+  $$ select member_id, prepare from public.claim_due_reminders(3) order by member_id $$,
+  $$ values ('20000000-0000-0000-0000-000000000053'::uuid, true), ('20000000-0000-0000-0000-000000000054'::uuid, false) $$,
+  'preparing a member costs only the passes downloaded again'
 );
 
 -- Batches --------------------------------------------------------------------------------
@@ -293,6 +355,14 @@ select throws_ok(
   '42501',
   null,
   'admins cannot change a member''s reminder themselves'
+);
+
+select throws_ok(
+  $$ update public.wallet_passes set reminder_field = true
+     where member_id = '20000000-0000-0000-0000-000000000031' $$,
+  '42501',
+  null,
+  'admins cannot mark a pass as having the reminder field'
 );
 
 select throws_ok(

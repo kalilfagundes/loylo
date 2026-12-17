@@ -192,11 +192,12 @@ export function getNotificationsConfig() {
 
 const remindersEnvSchema = z.object({
 	// Unset or empty: the default, which leaves room under the free plan's 50
-	// subrequests for the database and Google token requests and for
-	// forgetting Apple devices. Raise it on a paid Workers plan.
+	// subrequests for the database and Google token requests, and for
+	// forgetting up to about 15 Apple devices gone from Wallet (the others are
+	// forgotten on a later push). Raise it on a paid Workers plan.
 	REMINDER_REQUESTS_PER_RUN: z.preprocess(
 		(value) => (value === "" ? undefined : value),
-		z.coerce.number().int().min(1).max(900).default(40),
+		z.coerce.number().int().min(1).max(900).default(30),
 	),
 });
 

@@ -117,12 +117,12 @@ async function listStampPasses(
 }
 
 /**
- * Adds the message to each pass, which notifies its holder. Passes whose
- * object is not created yet (link never opened) are skipped.
+ * Adds each message to its passes, which notifies their holders. One client
+ * for all: its requests share one access token. Passes whose object is not
+ * created yet (link never opened) are skipped.
  */
-export async function sendGooglePassMessage(
-	passIds: string[],
-	message: GoogleMessage,
+export async function sendGooglePassMessages(
+	messages: { passIds: string[]; message: GoogleMessage }[],
 ): Promise<WalletSyncResult> {
 	const config = getOptionalGoogleWalletConfig();
 	if (!config) {
@@ -130,21 +130,23 @@ export async function sendGooglePassMessage(
 	}
 	const client = createGoogleWalletClient(config.serviceAccount);
 	const results = await Promise.all(
-		passIds.map(async (passId): Promise<WalletSyncResult> => {
-			try {
-				await client.addLoyaltyObjectMessage(
-					toGoogleWalletId(config.issuerId, passId),
-					message,
-				);
-				return "synced";
-			} catch (error) {
-				if (error instanceof GoogleWalletApiError && error.status === 404) {
-					return "skipped";
+		messages.flatMap(({ passIds, message }) =>
+			passIds.map(async (passId): Promise<WalletSyncResult> => {
+				try {
+					await client.addLoyaltyObjectMessage(
+						toGoogleWalletId(config.issuerId, passId),
+						message,
+					);
+					return "synced";
+				} catch (error) {
+					if (error instanceof GoogleWalletApiError && error.status === 404) {
+						return "skipped";
+					}
+					console.error("Google Wallet pass message failed", passId, error);
+					return "failed";
 				}
-				console.error("Google Wallet pass message failed", passId, error);
-				return "failed";
-			}
-		}),
+			}),
+		),
 	);
 	return combineSyncResults(results);
 }

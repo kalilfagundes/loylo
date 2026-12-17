@@ -4,6 +4,7 @@ import {
 	createApplePassFile,
 	findPassByToken,
 	parsePassLink,
+	recordReminderField,
 } from "#/features/members/wallet-passes.server";
 import { getOptionalAppleWalletConfig } from "#/lib/config.server";
 import { textResponse } from "#/lib/http";
@@ -35,6 +36,7 @@ export const Route = createFileRoute("/api/apple/passes/$serialNumber")({
 				}
 
 				const file = await createApplePassFile(supabase, pass, config);
+				await recordReminderField(supabase, pass);
 				return new Response(file, {
 					headers: {
 						"Content-Type": "application/vnd.apple.pkpass",

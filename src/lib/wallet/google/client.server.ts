@@ -46,26 +46,14 @@ const errorResponseSchema = z.object({
 /** Reused across requests served by the same isolate. */
 const accessTokens = new Map<string, { token: string; expiresAt: number }>();
 
-/**
- * Token requests in flight: concurrent calls share one, since every request
- * counts toward the Worker's subrequest limit.
- */
-const pendingAccessTokens = new Map<string, Promise<string>>();
-
-function getAccessToken(serviceAccount: GoogleServiceAccount): Promise<string> {
-	const key = serviceAccount.clientEmail;
-	const cached = accessTokens.get(key);
-	if (cached && cached.expiresAt - ACCESS_TOKEN_MARGIN_MS > Date.now()) {
-		return Promise.resolve(cached.token);
-	}
-	let pending = pendingAccessTokens.get(key);
-	if (!pending) {
-		pending = requestAccessToken(serviceAccount).finally(() =>
-			pendingAccessTokens.delete(key),
-		);
-		pendingAccessTokens.set(key, pending);
-	}
-	return pending;
+/** A token from the cache, still valid for a while. */
+function cachedAccessToken(
+	serviceAccount: GoogleServiceAccount,
+): string | undefined {
+	const cached = accessTokens.get(serviceAccount.clientEmail);
+	return cached && cached.expiresAt - ACCESS_TOKEN_MARGIN_MS > Date.now()
+		? cached.token
+		: undefined;
 }
 
 async function requestAccessToken(
@@ -114,6 +102,24 @@ async function readErrorMessage(response: Response): Promise<string> {
 }
 
 export function createGoogleWalletClient(serviceAccount: GoogleServiceAccount) {
+	/**
+	 * The client's token request in flight: its concurrent requests share it,
+	 * since every request counts toward the Worker's subrequest limit. Per
+	 * client, not per isolate: a Worker request cannot wait on another's.
+	 */
+	let pendingAccessToken: Promise<string> | undefined;
+
+	function getAccessToken(): Promise<string> {
+		const cached = cachedAccessToken(serviceAccount);
+		if (cached) {
+			return Promise.resolve(cached);
+		}
+		pendingAccessToken ??= requestAccessToken(serviceAccount).finally(() => {
+			pendingAccessToken = undefined;
+		});
+		return pendingAccessToken;
+	}
+
 	async function request(
 		method: string,
 		path: string,
@@ -122,7 +128,7 @@ export function createGoogleWalletClient(serviceAccount: GoogleServiceAccount) {
 		const response = await fetch(`${API_URL}${path}`, {
 			method,
 			headers: {
-				authorization: `Bearer ${await getAccessToken(serviceAccount)}`,
+				authorization: `Bearer ${await getAccessToken()}`,
 				"content-type": "application/json",
 			},
 			body: body === undefined ? undefined : JSON.stringify(body),

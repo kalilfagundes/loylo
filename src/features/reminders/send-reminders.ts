@@ -14,29 +14,38 @@ import {
  * cannot be reached: a missed reminder is better than a duplicate.
  */
 
-export type DueReminder =
+type ClaimedRow =
 	Database["public"]["Functions"]["claim_due_reminders"]["Returns"][number];
+
+/**
+ * A member claimed by `claim_due_reminders`. With `prepare`, only Apple passes
+ * that lack the reminder field, to download again before the reminder: no
+ * program name nor reminder.
+ */
+export type DueReminder = Omit<ClaimedRow, "program_name" | "reminder"> & {
+	program_name: string | null;
+	reminder: string | null;
+};
 
 /** What sending reminders needs: the database and each wallet. */
 export interface ReminderSenders {
 	/**
-	 * Marks due members as reminded, as many as `maxRequests` wallet requests
-	 * reach (one per Apple device and per Google pass); `null` on failure.
+	 * Claims due members, as many as `maxRequests` wallet requests reach (one
+	 * per Apple device and per Google pass); `null` on failure.
 	 */
 	claim(maxRequests: number): Promise<DueReminder[] | null>;
 	/** Tells the devices holding these passes to download them again. */
 	pushApplePasses(passIds: string[]): Promise<WalletSyncResult>;
-	/** Adds the message to these Google passes, which notifies their holders. */
-	sendGoogleMessage(
-		passIds: string[],
-		message: GoogleMessage,
+	/** Adds each message to its Google passes, which notifies their holders. */
+	sendGoogleMessages(
+		messages: { passIds: string[]; message: GoogleMessage }[],
 	): Promise<WalletSyncResult>;
 }
 
 /**
  * Sends one batch. Every request counts toward the Worker's subrequest limit:
- * `maxRequests` bounds the wallet requests, and the Apple passes of the whole
- * batch share one device lookup.
+ * `maxRequests` bounds the wallet requests, and each wallet gets one run for
+ * the whole batch.
  */
 export async function sendDueReminders(
 	senders: ReminderSenders,
@@ -48,18 +57,33 @@ export async function sendDueReminders(
 	}
 
 	const applePassIds = due.flatMap((member) => member.apple_pass_ids);
+	const googleMessages = due.flatMap((member) =>
+		!member.prepare &&
+		member.program_name !== null &&
+		member.reminder !== null &&
+		member.google_pass_ids.length > 0
+			? [
+					{
+						passIds: member.google_pass_ids,
+						message: buildReminderMessage(
+							member.program_name,
+							member.reminder,
+							now,
+						),
+					},
+				]
+			: [],
+	);
 	const results = await Promise.all([
 		applePassIds.length > 0
 			? senders.pushApplePasses(applePassIds)
 			: Promise.resolve<WalletSyncResult>("skipped"),
-		...due
-			.filter((member) => member.google_pass_ids.length > 0)
-			.map((member) =>
-				senders.sendGoogleMessage(
-					member.google_pass_ids,
-					buildReminderMessage(member.program_name, member.reminder, now),
-				),
-			),
+		googleMessages.length > 0
+			? senders.sendGoogleMessages(googleMessages)
+			: Promise.resolve<WalletSyncResult>("skipped"),
 	]);
-	return { reminded: due.length, walletSync: combineSyncResults(results) };
+	return {
+		reminded: due.filter((member) => !member.prepare).length,
+		walletSync: combineSyncResults(results),
+	};
 }

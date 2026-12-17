@@ -3,6 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import {
 	createApplePassFile,
 	passContentUpdatedAt,
+	recordReminderField,
 } from "#/features/members/wallet-passes.server";
 import {
 	authenticatePass,
@@ -39,6 +40,7 @@ export const Route = createFileRoute(
 				}
 
 				const file = await createApplePassFile(supabase, pass, config);
+				await recordReminderField(supabase, pass);
 				return new Response(file, {
 					headers: {
 						"Content-Type": "application/vnd.apple.pkpass",

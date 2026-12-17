@@ -172,13 +172,13 @@ isOneToOne: false
                   ]
                 },"wallet_passes": {
                   Row: {
-                    "authentication_token": string,"created_at": string,"id": string,"installed_at": string | null,"member_id": string,"provider": Database["public"]['Enums']["wallet_provider"],"serial_number": string,"uninstalled_at": string | null,"updated_at": string
+                    "authentication_token": string,"created_at": string,"id": string,"installed_at": string | null,"member_id": string,"provider": Database["public"]['Enums']["wallet_provider"],"reminder_field": boolean,"reminder_field_requested_at": string | null,"serial_number": string,"uninstalled_at": string | null,"updated_at": string
                   }
                   Insert: {
-                    "authentication_token"?: string,"created_at"?: string,"id"?: string,"installed_at"?: string | null,"member_id": string,"provider": Database["public"]['Enums']["wallet_provider"],"serial_number"?: string,"uninstalled_at"?: string | null,"updated_at"?: string
+                    "authentication_token"?: string,"created_at"?: string,"id"?: string,"installed_at"?: string | null,"member_id": string,"provider": Database["public"]['Enums']["wallet_provider"],"reminder_field"?: boolean,"reminder_field_requested_at"?: string | null,"serial_number"?: string,"uninstalled_at"?: string | null,"updated_at"?: string
                   }
                   Update: {
-                    "authentication_token"?: string,"created_at"?: string,"id"?: string,"installed_at"?: string | null,"member_id"?: string,"provider"?: Database["public"]['Enums']["wallet_provider"],"serial_number"?: string,"uninstalled_at"?: string | null,"updated_at"?: string
+                    "authentication_token"?: string,"created_at"?: string,"id"?: string,"installed_at"?: string | null,"member_id"?: string,"provider"?: Database["public"]['Enums']["wallet_provider"],"reminder_field"?: boolean,"reminder_field_requested_at"?: string | null,"serial_number"?: string,"uninstalled_at"?: string | null,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -208,7 +208,7 @@ isOneToOne: false
                            },
 "claim_due_reminders":
 { Args: { "max_requests": number }; Returns: {
-              "apple_pass_ids": (string)[],"google_pass_ids": (string)[],"member_id": string,"program_name": string,"reminder": string
+              "apple_pass_ids": (string)[],"google_pass_ids": (string)[],"member_id": string,"prepare": boolean,"program_name": string,"reminder": string
             }[]
                            },
 "create_notification":

@@ -109,6 +109,7 @@ export interface GoogleLoyaltyObject extends GoogleLoyaltyBalance {
 	state: "ACTIVE";
 	accountName: string;
 	barcode: { type: "QR_CODE"; value: string };
+	messages?: GoogleMessage[];
 }
 
 function localized(value: string): LocalizedString {
@@ -169,13 +170,14 @@ export function buildReminderMessage(
 	programName: string,
 	reminder: string,
 	sentAt: Date,
+	messageType: GoogleMessage["messageType"] = "TEXT_AND_NOTIFY",
 ): GoogleMessage {
 	const end = new Date(sentAt.getTime() + REMINDER_SHOWN_DAYS * 86_400_000);
 	return {
 		id: `reminder-${sentAt.toISOString().slice(0, 10).replaceAll("-", "")}`,
 		header: programName,
 		body: reminder,
-		messageType: "TEXT_AND_NOTIFY",
+		messageType,
 		displayInterval: {
 			start: { date: sentAt.toISOString() },
 			end: { date: end.toISOString() },
