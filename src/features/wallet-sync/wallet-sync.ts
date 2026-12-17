@@ -31,12 +31,14 @@ export type ProgramToSync = Pick<
 	| "wallet_message"
 	| "kind"
 	| "stamp_reward"
+	| "stamp_card_size"
 	| "stamp_images_path"
+	| "locations"
 >;
 
 /** The program columns to select for a `ProgramToSync`. */
 export const PROGRAM_TO_SYNC_COLUMNS =
-	"id, name, background_color, logo_path, wallet_message, kind, stamp_reward, stamp_images_path" as const;
+	"id, name, background_color, logo_path, wallet_message, kind, stamp_reward, stamp_card_size, stamp_images_path, locations" as const;
 
 /**
  * How one wallet (Apple, Google) brings the passes it holds up to date.
@@ -48,6 +50,14 @@ export interface WalletSync {
 	syncMemberPasses(passes: MemberPasses): Promise<WalletSyncResult>;
 	/** After a change to the program (name, color, logo, stamp card): all its passes. */
 	syncProgramPasses(
+		supabase: SupabaseClient<Database>,
+		program: ProgramToSync,
+	): Promise<WalletSyncResult>;
+	/**
+	 * After a change to the program's stores, which only the program-level
+	 * pass data carries: cheaper than `syncProgramPasses`.
+	 */
+	syncProgramLocations(
 		supabase: SupabaseClient<Database>,
 		program: ProgramToSync,
 	): Promise<WalletSyncResult>;

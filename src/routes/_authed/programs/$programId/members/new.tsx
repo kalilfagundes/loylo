@@ -100,6 +100,7 @@ function IssuePassPage() {
 						program.kind === "stamps"
 							? {
 									stamps: program.initialStamps,
+									cardSize: program.cardSize,
 									icon: program.stampIcon ?? "cup",
 									reward: program.stampReward ?? "",
 								}

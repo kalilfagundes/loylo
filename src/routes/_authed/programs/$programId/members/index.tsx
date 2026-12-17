@@ -93,6 +93,7 @@ function MembersPage() {
 							<MemberList
 								programId={program.id}
 								kind={program.kind}
+								cardSize={program.cardSize}
 								members={members}
 							/>
 						) : (

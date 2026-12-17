@@ -1,11 +1,11 @@
 import { MAX_PROGRAM_IMAGE_BYTES } from "#/features/programs/programs.schemas";
 import {
 	REWARD_ICON_PATH,
-	STAMP_COUNTS,
 	STAMP_ICONS,
 	STAMP_IMAGE_SIZE,
-	STAMPS_PER_CARD,
 	type StampIcon,
+	stampCardLayout,
+	stampCounts,
 	stampImageName,
 } from "#/features/programs/stamp-card";
 import { type HexColor, mixColors, pickForegroundColor } from "#/lib/colors";
@@ -21,20 +21,15 @@ import { type HexColor, mixColors, pickForegroundColor } from "#/lib/colors";
 export interface StampCardDesign {
 	backgroundColor: HexColor;
 	icon: StampIcon;
+	/** Stamps that fill the card. */
+	cardSize: number;
 }
 
-const COLUMNS = 5;
-const ROWS = STAMPS_PER_CARD / COLUMNS;
-// Wallet crops the sides of the strip when the pass is wider than the image's
-// shape: the stamps stay well inside. Cells come out square, 240 px, with
-// whole-pixel centers.
-const PADDING_X = 150;
-const PADDING_Y = 48;
-const CELL_WIDTH = (STAMP_IMAGE_SIZE.width - 2 * PADDING_X) / COLUMNS;
-const CELL_HEIGHT = (STAMP_IMAGE_SIZE.height - 2 * PADDING_Y) / ROWS;
-const RADIUS = 96;
-const ICON_SIZE = 112;
-const EMPTY_LINE_WIDTH = 8;
+// Sizes relative to the slot's cell (`stampCardLayout`): on the card of 10,
+// cells are 240 px, slots 96 px in radius, icons 112 px and lines 8 px wide.
+const RADIUS_RATIO = 96 / 240;
+const ICON_RATIO = 112 / 240;
+const EMPTY_LINE_RATIO = 8 / 240;
 // How much of the text color goes into each part of an empty slot.
 const EMPTY_FILL_MIX = 0.08;
 const EMPTY_LINE_MIX = 0.4;
@@ -46,11 +41,12 @@ function drawIcon(
 	path: string,
 	x: number,
 	y: number,
+	size: number,
 ) {
 	context.save();
-	context.translate(x - ICON_SIZE / 2, y - ICON_SIZE / 2);
+	context.translate(x - size / 2, y - size / 2);
 	// Icon paths are drawn on a 24×24 grid.
-	context.scale(ICON_SIZE / 24, ICON_SIZE / 24);
+	context.scale(size / 24, size / 24);
 	context.fill(new Path2D(path));
 	context.restore();
 }
@@ -72,32 +68,32 @@ export function drawStampCard(
 	const rewardIcon = mixColors(background, foreground, REWARD_ICON_MIX);
 	context.clearRect(0, 0, STAMP_IMAGE_SIZE.width, STAMP_IMAGE_SIZE.height);
 
-	for (let slot = 0; slot < STAMPS_PER_CARD; slot++) {
-		const x = PADDING_X + CELL_WIDTH * (slot % COLUMNS) + CELL_WIDTH / 2;
-		const y =
-			PADDING_Y + CELL_HEIGHT * Math.floor(slot / COLUMNS) + CELL_HEIGHT / 2;
-		const isReward = slot === STAMPS_PER_CARD - 1;
+	const { cellSize, slots } = stampCardLayout(design.cardSize);
+	const radius = cellSize * RADIUS_RATIO;
+	const iconSize = cellSize * ICON_RATIO;
+	slots.forEach(({ x, y }, slot) => {
+		const isReward = slot === slots.length - 1;
 		const iconPath = isReward
 			? REWARD_ICON_PATH
 			: STAMP_ICONS[design.icon].path;
 
 		context.beginPath();
-		context.arc(x, y, RADIUS, 0, Math.PI * 2);
+		context.arc(x, y, radius, 0, Math.PI * 2);
 		if (slot < stamps) {
 			context.fillStyle = foreground;
 			context.fill();
 			context.fillStyle = background;
-			drawIcon(context, iconPath, x, y);
+			drawIcon(context, iconPath, x, y, iconSize);
 		} else {
 			context.fillStyle = emptyFill;
 			context.fill();
 			context.strokeStyle = emptyLine;
-			context.lineWidth = EMPTY_LINE_WIDTH;
+			context.lineWidth = cellSize * EMPTY_LINE_RATIO;
 			context.stroke();
 			context.fillStyle = isReward ? rewardIcon : emptyIcon;
-			drawIcon(context, iconPath, x, y);
+			drawIcon(context, iconPath, x, y, iconSize);
 		}
-	}
+	});
 }
 
 function toPng(canvas: HTMLCanvasElement): Promise<Blob> {
@@ -112,7 +108,7 @@ function toPng(canvas: HTMLCanvasElement): Promise<Blob> {
 	});
 }
 
-/** The card with 0 to 10 stamps, as PNG files named like on the server. */
+/** The card with 0 to `cardSize` stamps, as PNG files named like on the server. */
 export async function renderStampImages(
 	design: StampCardDesign,
 ): Promise<Record<string, Blob>> {
@@ -125,7 +121,7 @@ export async function renderStampImages(
 	}
 
 	const images: Record<string, Blob> = {};
-	for (const stamps of STAMP_COUNTS) {
+	for (const stamps of stampCounts(design.cardSize)) {
 		drawStampCard(context, design, stamps);
 		const blob = await toPng(canvas);
 		if (blob.size > MAX_PROGRAM_IMAGE_BYTES) {

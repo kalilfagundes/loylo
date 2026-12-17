@@ -53,6 +53,62 @@ describe("buildApplePassJson", () => {
 		]);
 	});
 
+	it("lists the stores, with the text Wallet shows when the pass is nearby", () => {
+		const passJson = applePassJsonSchema.parse(
+			buildApplePassJson(
+				{
+					program: {
+						name: "Café de la Place",
+						backgroundColor: "#1d4fd7",
+						message: null,
+						locations: [
+							{
+								latitude: 48.8566,
+								longitude: 2.3522,
+								message: "Your coffee is around the corner.",
+							},
+						],
+					},
+					member: {
+						name: "Ada Lovelace",
+						balance: { kind: "points", points: 120 },
+					},
+					pass,
+				},
+				options,
+			),
+		);
+
+		expect(passJson.locations).toEqual([
+			{
+				latitude: 48.8566,
+				longitude: 2.3522,
+				relevantText: "Your coffee is around the corner.",
+			},
+		]);
+	});
+
+	it("has no locations when the program has no stores", () => {
+		const passJson = buildApplePassJson(
+			{
+				program: {
+					name: "Café de la Place",
+					backgroundColor: "#1d4fd7",
+					message: null,
+				},
+				member: {
+					name: "Ada Lovelace",
+					balance: { kind: "points", points: 120 },
+				},
+				pass,
+			},
+			options,
+		);
+
+		// Wallet rejects an empty array.
+		expect(passJson).not.toHaveProperty("locations");
+	});
+
 	it("notifies a member who has not come back, then keeps the text on the back", () => {
 		const passJson = applePassJsonSchema.parse(
 			buildApplePassJson(

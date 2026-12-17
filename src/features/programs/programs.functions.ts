@@ -3,6 +3,11 @@ import { createServerFn } from "@tanstack/react-start";
 
 import { authMiddleware } from "#/features/auth/auth.middleware";
 import {
+	programLocationsFormSchema,
+	readProgramLocations,
+	sameLocations,
+} from "#/features/programs/program-locations";
+import {
 	PROGRAM_FIELD_NAMES,
 	type ProgramFields,
 	programFieldsSchema,
@@ -22,9 +27,13 @@ import {
 	toTeamProgramView,
 	uploadProgramImages,
 } from "#/features/programs/programs.server";
+import { DEFAULT_STAMP_CARD_SIZE } from "#/features/programs/stamp-card";
 import { requireProgramAdmin } from "#/features/team/team.server";
 import { PROGRAM_TO_SYNC_COLUMNS } from "#/features/wallet-sync/wallet-sync";
-import { syncProgramWallets } from "#/features/wallet-sync/wallet-sync.server";
+import {
+	syncProgramLocationsToWallets,
+	syncProgramWallets,
+} from "#/features/wallet-sync/wallet-sync.server";
 import { databaseError } from "#/lib/supabase/errors.server";
 
 /**
@@ -34,10 +43,14 @@ import { databaseError } from "#/lib/supabase/errors.server";
  */
 
 /** Program forms are sent as FormData: text fields plus the generated images. */
-function parseProgramForm(data: unknown) {
+function readFormData(data: unknown): FormData {
 	if (!(data instanceof FormData)) {
 		throw new Error("Expected form data");
 	}
+	return data;
+}
+
+function parseProgramForm(data: FormData) {
 	const fields = programFieldsSchema.parse(
 		Object.fromEntries(
 			PROGRAM_FIELD_NAMES.map((name) => [name, data.get(name) ?? undefined]),
@@ -100,14 +113,24 @@ export const getProgram = createServerFn({ method: "GET" })
 
 export const createProgram = createServerFn({ method: "POST" })
 	.middleware([authMiddleware])
-	.validator(parseProgramForm)
+	.validator((data: unknown) => {
+		const formData = readFormData(data);
+		// Forms opened before card sizes existed do not send one: they draw the
+		// images of a card of 10.
+		if (!formData.has("cardSize")) {
+			formData.set("cardSize", String(DEFAULT_STAMP_CARD_SIZE));
+		}
+		return parseProgramForm(formData);
+	})
 	.handler(async ({ data: { fields, formData }, context }) => {
 		const images = await readProgramImages(formData);
 		if (!images) {
 			throw new Error("Add a logo.");
 		}
 		const stampImages =
-			fields.kind === "stamps" ? await readStampImages(formData) : null;
+			fields.kind === "stamps"
+				? await readStampImages(formData, fields.cardSize)
+				: null;
 		if (fields.kind === "stamps" && !stampImages) {
 			throw new Error(MISSING_STAMP_IMAGES);
 		}
@@ -132,6 +155,10 @@ export const createProgram = createServerFn({ method: "POST" })
 				background_color: fields.backgroundColor,
 				kind: fields.kind,
 				...kindColumns(fields),
+				// Set on creation only: members' cards keep this size.
+				...(fields.kind === "stamps"
+					? { stamp_card_size: fields.cardSize }
+					: {}),
 				logo_path: folder,
 				stamp_images_path: stampFolder,
 			})
@@ -140,7 +167,9 @@ export const createProgram = createServerFn({ method: "POST" })
 		if (error) {
 			await Promise.all([
 				removeProgramImages(context.supabase, folder),
-				stampFolder ? removeStampImages(context.supabase, stampFolder) : null,
+				fields.kind === "stamps" && stampFolder
+					? removeStampImages(context.supabase, stampFolder, fields.cardSize)
+					: null,
 			]);
 			throw databaseError("create the program", error);
 		}
@@ -154,19 +183,19 @@ export const createProgram = createServerFn({ method: "POST" })
 export const updateProgram = createServerFn({ method: "POST" })
 	.middleware([authMiddleware])
 	.validator((data: unknown) => {
-		const form = parseProgramForm(data);
+		const formData = readFormData(data);
 		return {
-			...form,
-			...programIdSchema.parse({ programId: form.formData.get("programId") }),
+			formData,
+			...programIdSchema.parse({ programId: formData.get("programId") }),
 		};
 	})
-	.handler(async ({ data: { programId, fields, formData }, context }) => {
+	.handler(async ({ data: { programId, formData }, context }) => {
 		// Before uploading anything: team members cannot change the program.
 		await requireProgramAdmin(context.supabase, programId, context.userId);
 		const { data: current, error: readError } = await context.supabase
 			.from("programs")
 			.select(
-				"logo_path, kind, background_color, stamp_icon, stamp_images_path",
+				"logo_path, kind, background_color, stamp_card_size, stamp_icon, stamp_images_path",
 			)
 			.eq("id", programId)
 			.maybeSingle();
@@ -176,9 +205,22 @@ export const updateProgram = createServerFn({ method: "POST" })
 		if (!current) {
 			throw notFound();
 		}
+		// Forms opened before card sizes existed do not send one: the card keeps
+		// its size.
+		if (!formData.has("cardSize")) {
+			formData.set("cardSize", String(current.stamp_card_size));
+		}
+		const { fields } = parseProgramForm(formData);
 		if (fields.kind !== current.kind) {
 			throw new Error("A program cannot switch between points and stamps.");
 		}
+		if (
+			fields.kind === "stamps" &&
+			fields.cardSize !== current.stamp_card_size
+		) {
+			throw new Error("The size of a stamp card cannot change.");
+		}
+		const cardSize = current.stamp_card_size;
 
 		const images = await readProgramImages(formData);
 		const folder = images
@@ -187,7 +229,9 @@ export const updateProgram = createServerFn({ method: "POST" })
 		// The card images show the stamp icon on the card color: the browser
 		// draws them again whenever either changes.
 		const stampImages =
-			fields.kind === "stamps" ? await readStampImages(formData) : null;
+			fields.kind === "stamps"
+				? await readStampImages(formData, cardSize)
+				: null;
 		if (
 			fields.kind === "stamps" &&
 			!stampImages &&
@@ -224,7 +268,7 @@ export const updateProgram = createServerFn({ method: "POST" })
 			await Promise.all([
 				images && folder ? removeProgramImages(context.supabase, folder) : null,
 				stampImages && stampFolder
-					? removeStampImages(context.supabase, stampFolder)
+					? removeStampImages(context.supabase, stampFolder, cardSize)
 					: null,
 			]);
 			if (error) {
@@ -237,7 +281,11 @@ export const updateProgram = createServerFn({ method: "POST" })
 				? removeProgramImages(context.supabase, current.logo_path)
 				: null,
 			stampImages && current.stamp_images_path
-				? removeStampImages(context.supabase, current.stamp_images_path)
+				? removeStampImages(
+						context.supabase,
+						current.stamp_images_path,
+						cardSize,
+					)
 				: null,
 		]);
 
@@ -258,7 +306,7 @@ export const deleteProgram = createServerFn({ method: "POST" })
 			.from("programs")
 			.delete()
 			.eq("id", data.programId)
-			.select("logo_path, stamp_images_path")
+			.select("logo_path, stamp_card_size, stamp_images_path")
 			.maybeSingle();
 		if (error) {
 			throw databaseError("delete the program", error);
@@ -272,7 +320,11 @@ export const deleteProgram = createServerFn({ method: "POST" })
 				? removeProgramImages(context.supabase, row.logo_path)
 				: null,
 			row.stamp_images_path
-				? removeStampImages(context.supabase, row.stamp_images_path)
+				? removeStampImages(
+						context.supabase,
+						row.stamp_images_path,
+						row.stamp_card_size,
+					)
 				: null,
 		]);
 	});
@@ -299,4 +351,90 @@ export const retryProgramWalletSync = createServerFn({ method: "POST" })
 			throw notFound();
 		}
 		return { walletSync: await syncProgramWallets(context.supabase, row) };
+	});
+
+/** The program's row to sync, once the signed-in user is one of its admins. */
+async function readProgramToSync(
+	supabase: Parameters<typeof requireProgramAdmin>[0],
+	programId: string,
+	userId: string,
+	action: string,
+) {
+	await requireProgramAdmin(supabase, programId, userId);
+	const { data: row, error } = await supabase
+		.from("programs")
+		.select(PROGRAM_TO_SYNC_COLUMNS)
+		.eq("id", programId)
+		.maybeSingle();
+	if (error) {
+		throw databaseError(action, error);
+	}
+	if (!row) {
+		throw notFound();
+	}
+	return row;
+}
+
+/**
+ * Saves the program's stores, then updates every pass: Apple devices
+ * download them again, and the Google class carries them. Unchanged stores
+ * are not saved again, but still synced: saving again retries a failed sync,
+ * like `retryProgramLocationsSync`.
+ */
+export const updateProgramLocations = createServerFn({ method: "POST" })
+	.middleware([authMiddleware])
+	.validator((data: unknown) =>
+		programIdSchema
+			.extend({ locations: programLocationsFormSchema })
+			.parse(data),
+	)
+	.handler(async ({ data: { programId, locations }, context }) => {
+		const current = await readProgramToSync(
+			context.supabase,
+			programId,
+			context.userId,
+			"save the stores",
+		);
+		if (sameLocations(readProgramLocations(current.locations), locations)) {
+			// No new `updated_at`: devices already up to date download nothing.
+			return {
+				changed: false,
+				walletSync: await syncProgramLocationsToWallets(
+					context.supabase,
+					current,
+				),
+			};
+		}
+		const { data: row, error } = await context.supabase
+			.from("programs")
+			.update({ locations })
+			.eq("id", programId)
+			.select(PROGRAM_TO_SYNC_COLUMNS)
+			.maybeSingle();
+		if (error) {
+			throw databaseError("save the stores", error);
+		}
+		if (!row) {
+			throw notFound();
+		}
+		return {
+			changed: true,
+			walletSync: await syncProgramLocationsToWallets(context.supabase, row),
+		};
+	});
+
+/** Sends the program's stores to all its passes again, after a sync failed. */
+export const retryProgramLocationsSync = createServerFn({ method: "POST" })
+	.middleware([authMiddleware])
+	.validator(programIdSchema)
+	.handler(async ({ data: { programId }, context }) => {
+		const row = await readProgramToSync(
+			context.supabase,
+			programId,
+			context.userId,
+			"update the cards",
+		);
+		return {
+			walletSync: await syncProgramLocationsToWallets(context.supabase, row),
+		};
 	});

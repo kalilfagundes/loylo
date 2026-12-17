@@ -4,7 +4,6 @@ import {
 	type StampsChangeFields,
 	stampsChangeFieldsSchema,
 } from "#/features/members/members.schemas";
-import { STAMPS_PER_CARD } from "#/features/programs/stamp-card";
 import { useSchemaForm } from "#/lib/forms";
 import { FormAlert } from "@/components/form-alert";
 import { FormField } from "@/components/form-field";
@@ -16,18 +15,21 @@ import { Button } from "@/components/ui/button";
  */
 export function StampsForm({
 	stamps,
+	cardSize,
 	onSubmit,
 }: {
 	/** Stamps on the member's card. */
 	stamps: number;
+	/** Stamps that fill the program's cards. */
+	cardSize: number;
 	onSubmit: (fields: StampsChangeFields) => Promise<void>;
 }) {
 	const formRef = useRef<HTMLFormElement>(null);
 	const [submitted, setSubmitted] =
 		useState<StampsChangeFields["direction"]>("add");
-	const full = stamps === STAMPS_PER_CARD;
+	const full = stamps === cardSize;
 	// A full card starts over, so a whole new card fits.
-	const room = full ? STAMPS_PER_CARD : STAMPS_PER_CARD - stamps;
+	const room = full ? cardSize : cardSize - stamps;
 	const form = useSchemaForm(
 		stampsChangeFieldsSchema.refine(
 			(fields) => fields.direction === "remove" || fields.stamps <= room,

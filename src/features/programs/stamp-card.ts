@@ -2,33 +2,101 @@ import { z } from "zod";
 
 /**
  * Stamp cards, shared by the browser (which draws the card images) and the
- * server (which puts them on the passes). The database checks the same card
- * size (`members.stamps`).
+ * server (which puts them on the passes). Each program chooses its card size
+ * when it is created; the database checks the same range
+ * (`programs.stamp_card_size`).
  */
 
-export const STAMPS_PER_CARD = 10;
+export const MIN_STAMP_CARD_SIZE = 3;
+export const MAX_STAMP_CARD_SIZE = 20;
+export const DEFAULT_STAMP_CARD_SIZE = 10;
+
+export const stampCardSizeSchema = z.coerce
+	.number({ error: "Enter a number of stamps." })
+	.int("Enter a whole number.")
+	.min(
+		MIN_STAMP_CARD_SIZE,
+		`Use a card of at least ${MIN_STAMP_CARD_SIZE} stamps.`,
+	)
+	.max(
+		MAX_STAMP_CARD_SIZE,
+		`Use a card of at most ${MAX_STAMP_CARD_SIZE} stamps.`,
+	);
 
 /** A new card is never full. */
-export const MAX_INITIAL_STAMPS = STAMPS_PER_CARD - 1;
+export function maxInitialStamps(cardSize: number): number {
+	return cardSize - 1;
+}
 
 /**
- * One image per number of stamps, 0 to 10. Shaped like the strip of an Apple
+ * One image per number of stamps, from 0 to the card size. Shaped like the strip of an Apple
  * store card on current iPhones (375×144 points), at 4× so Wallet only ever
  * scales it down, even on the widest screens; Google Wallet shows the same
  * image as the hero image of the pass.
  */
 export const STAMP_IMAGE_SIZE = { width: 1500, height: 576 } as const;
 
-export const STAMP_COUNTS = Array.from(
-	{ length: STAMPS_PER_CARD + 1 },
-	(_, stamps) => stamps,
-);
+// Wallet crops the sides of the strip when the pass is wider than the image's
+// shape: the stamps stay well inside these margins.
+const STAMP_AREA = {
+	x: 150,
+	y: 48,
+	width: STAMP_IMAGE_SIZE.width - 2 * 150,
+	height: STAMP_IMAGE_SIZE.height - 2 * 48,
+} as const;
+
+export interface StampCardLayout {
+	/** Side of the square cell around each slot, in pixels. */
+	cellSize: number;
+	/** Center of each slot, in stamping order. */
+	slots: { x: number; y: number }[];
+}
+
+/** Cards up to this size fit on one row. */
+const MAX_SINGLE_ROW = 6;
+
+/** The cell of the original card of 10: shorter cards do not get bigger slots. */
+const MAX_CELL_SIZE = 240;
+
+/**
+ * Where each of the `cardSize` slots goes on the card image: one row for
+ * short cards, two otherwise, the grid centered in the stamp area.
+ */
+export function stampCardLayout(cardSize: number): StampCardLayout {
+	const rows = cardSize <= MAX_SINGLE_ROW ? 1 : 2;
+	const columns = Math.ceil(cardSize / rows);
+	const cellSize = Math.min(
+		STAMP_AREA.width / columns,
+		STAMP_AREA.height / rows,
+		MAX_CELL_SIZE,
+	);
+	const top = STAMP_AREA.y + (STAMP_AREA.height - cellSize * rows) / 2;
+	const slots = Array.from({ length: cardSize }, (_, slot) => {
+		const row = Math.floor(slot / columns);
+		// The last row may be shorter: it is centered too.
+		const slotsInRow = Math.min(columns, cardSize - row * columns);
+		const left = STAMP_AREA.x + (STAMP_AREA.width - cellSize * slotsInRow) / 2;
+		return {
+			x: left + cellSize * (slot % columns) + cellSize / 2,
+			y: top + cellSize * row + cellSize / 2,
+		};
+	});
+	return { cellSize, slots };
+}
+
+/** Every number of stamps a card can show, from empty to full. */
+export function stampCounts(cardSize: number): number[] {
+	return Array.from({ length: cardSize + 1 }, (_, stamps) => stamps);
+}
 
 export function stampImageName(stamps: number): string {
 	return `stamps-${stamps}.png`;
 }
 
-export const STAMP_IMAGE_NAMES = STAMP_COUNTS.map(stampImageName);
+/** The file names of a card's images, one per number of stamps. */
+export function stampImageNames(cardSize: number): string[] {
+	return stampCounts(cardSize).map(stampImageName);
+}
 
 /**
  * Icons a merchant can pick for their stamps: Remix Icon paths (24×24,

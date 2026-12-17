@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { hexColorSchema, pickForegroundColor, toCssRgb } from "#/lib/colors";
 import { formatStampBalance, passBalanceSchema } from "#/lib/wallet/balance";
+import { walletLocationsSchema } from "#/lib/wallet/locations";
 
 /** Data needed to render one member's pass, as stored in the database. */
 export const applePassInputSchema = z.object({
@@ -11,6 +12,8 @@ export const applePassInputSchema = z.object({
 		message: z.string().trim().min(1).max(100).nullable(),
 		/** What a full stamp card gives; stamp cards only. */
 		stampReward: z.string().trim().min(1).max(40).nullish(),
+		/** The program's stores: Wallet suggests the pass near them. */
+		locations: walletLocationsSchema.optional(),
 	}),
 	member: z.object({
 		name: z.string().trim().min(1).max(128),
@@ -66,6 +69,17 @@ export const applePassJsonSchema = z.object({
 			}),
 		)
 		.min(1),
+	locations: z
+		.array(
+			z.object({
+				latitude: z.number(),
+				longitude: z.number(),
+				relevantText: z.string().min(1),
+			}),
+		)
+		.min(1)
+		.max(10)
+		.optional(),
 	storeCard: z.object({
 		primaryFields: z.array(passFieldSchema),
 		secondaryFields: z.array(passFieldSchema),
@@ -105,6 +119,18 @@ export function buildApplePassJson(
 				messageEncoding: "iso-8859-1",
 			},
 		],
+		// Wallet rejects an empty array: no stores, no key.
+		...(program.locations?.length
+			? {
+					locations: program.locations.map(
+						({ latitude, longitude, message }) => ({
+							latitude,
+							longitude,
+							relevantText: message,
+						}),
+					),
+				}
+			: {}),
 		storeCard: {
 			...balanceFields(member.balance, member.name, program.stampReward),
 			backFields: [

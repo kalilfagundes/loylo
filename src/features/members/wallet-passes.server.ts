@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import type { WalletProvider } from "#/features/members/members.schemas";
 import { toPassBalance } from "#/features/members/pass-balance";
+import { readProgramLocations } from "#/features/programs/program-locations";
 import type { ProgramImageName } from "#/features/programs/programs.schemas";
 import {
 	downloadProgramImage,
@@ -10,6 +11,7 @@ import {
 	syncGoogleLoyaltyClass,
 } from "#/features/programs/programs.server";
 import { stampImageName } from "#/features/programs/stamp-card";
+import { PROGRAM_TO_SYNC_COLUMNS } from "#/features/wallet-sync/wallet-sync";
 import {
 	type AppleWalletConfig,
 	type GoogleWalletConfig,
@@ -82,7 +84,7 @@ function secretsMatch(actual: string, expected: string): boolean {
 }
 
 const PASS_COLUMNS =
-	"id, serial_number, authentication_token, created_at, installed_at, reminder_field, reminder_field_requested_at, member:members!inner(first_name, last_name, points, stamps, reminder, updated_at, program:programs!inner(id, name, background_color, logo_path, wallet_message, updated_at, kind, stamp_reward, stamp_images_path))" as const;
+	"id, serial_number, authentication_token, created_at, installed_at, reminder_field, reminder_field_requested_at, member:members!inner(first_name, last_name, points, stamps, reminder, updated_at, program:programs!inner(id, name, background_color, logo_path, wallet_message, updated_at, kind, stamp_reward, stamp_card_size, stamp_images_path, locations))" as const;
 
 /**
  * The pass with this serial number, or `null` when it does not exist or the
@@ -215,6 +217,7 @@ export async function createApplePassFile(
 				backgroundColor: program.background_color,
 				message: program.wallet_message,
 				stampReward: program.stamp_reward,
+				locations: readProgramLocations(program.locations),
 			},
 			member: {
 				name: memberName(pass),
@@ -233,16 +236,31 @@ export async function createApplePassFile(
 
 /**
  * Creates or refreshes the member's Google Wallet object, then returns the
- * link that saves it. The class is synced first: it may be missing (Google
- * was down or not configured when the program was saved). Both writes are
- * idempotent, so opening the link again retries after a failure.
+ * link that saves it. The class is synced first: it may be missing or stale
+ * (Google was down or not configured when the program was saved). Both
+ * writes are idempotent, so opening the link again retries after a failure.
  */
 export async function createGoogleSaveUrl(
 	supabase: Supabase,
 	pass: WalletPass,
 	config: GoogleWalletConfig,
 ): Promise<string> {
-	const { program } = pass.member;
+	// The class replaces Google's: build it, and the object, from the program
+	// as it is now, not as read with the pass. A save landing between this
+	// read and the write can still be undone; the next save or link repairs it.
+	const { data: current, error } = await supabase
+		.from("programs")
+		.select(PROGRAM_TO_SYNC_COLUMNS)
+		.eq("id", pass.member.program.id)
+		.maybeSingle();
+	if (error) {
+		console.error(
+			"Could not read the program again",
+			error.code,
+			error.message,
+		);
+	}
+	const program = current ?? pass.member.program;
 	const classSync = await syncGoogleLoyaltyClass(supabase, program);
 	if (classSync !== "synced") {
 		throw new Error(`Google Wallet class not synced (${classSync})`);

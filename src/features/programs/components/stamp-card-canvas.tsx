@@ -1,9 +1,6 @@
 import { useEffect, useRef } from "react";
 
-import {
-	STAMP_IMAGE_SIZE,
-	STAMPS_PER_CARD,
-} from "#/features/programs/stamp-card";
+import { STAMP_IMAGE_SIZE } from "#/features/programs/stamp-card";
 import {
 	drawStampCard,
 	type StampCardDesign,
@@ -21,14 +18,14 @@ export function StampCardCanvas({
 	className?: string;
 }) {
 	const canvas = useRef<HTMLCanvasElement>(null);
-	const { backgroundColor, icon } = design;
+	const { backgroundColor, icon, cardSize } = design;
 
 	useEffect(() => {
 		const context = canvas.current?.getContext("2d");
 		if (context) {
-			drawStampCard(context, { backgroundColor, icon }, stamps);
+			drawStampCard(context, { backgroundColor, icon, cardSize }, stamps);
 		}
-	}, [backgroundColor, icon, stamps]);
+	}, [backgroundColor, icon, cardSize, stamps]);
 
 	return (
 		<canvas
@@ -36,7 +33,7 @@ export function StampCardCanvas({
 			width={STAMP_IMAGE_SIZE.width}
 			height={STAMP_IMAGE_SIZE.height}
 			role="img"
-			aria-label={`${stamps} of ${STAMPS_PER_CARD} stamps`}
+			aria-label={`${stamps} of ${cardSize} stamps`}
 			className={cn("aspect-[1500/576] w-full", className)}
 		/>
 	);

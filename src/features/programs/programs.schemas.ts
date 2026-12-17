@@ -1,7 +1,8 @@
 import { z } from "zod";
 
 import {
-	MAX_INITIAL_STAMPS,
+	maxInitialStamps,
+	stampCardSizeSchema,
 	stampIconSchema,
 } from "#/features/programs/stamp-card";
 import { hexColorSchema } from "#/lib/colors";
@@ -34,23 +35,32 @@ export const programFieldsSchema = z.discriminatedUnion(
 				.min(0, "Points cannot be negative.")
 				.max(1_000_000, "Use at most 1,000,000 points."),
 		}),
-		programDesignSchema.extend({
-			kind: z.literal("stamps"),
-			initialStamps: z.coerce
-				.number({ error: "Enter a number." })
-				.int("Enter a whole number.")
-				.min(0, "Stamps cannot be negative.")
-				.max(
-					MAX_INITIAL_STAMPS,
-					`Use at most ${MAX_INITIAL_STAMPS} stamps: a new card is never full.`,
-				),
-			stampReward: z
-				.string()
-				.trim()
-				.min(1, "Enter what a full card gives.")
-				.max(40, "Use at most 40 characters."),
-			stampIcon: stampIconSchema,
-		}),
+		programDesignSchema
+			.extend({
+				kind: z.literal("stamps"),
+				/** Chosen on creation only: later updates leave it unchanged. */
+				cardSize: stampCardSizeSchema,
+				initialStamps: z.coerce
+					.number({ error: "Enter a number." })
+					.int("Enter a whole number.")
+					.min(0, "Stamps cannot be negative."),
+				stampReward: z
+					.string()
+					.trim()
+					.min(1, "Enter what a full card gives.")
+					.max(40, "Use at most 40 characters."),
+				stampIcon: stampIconSchema,
+			})
+			.superRefine((fields, ctx) => {
+				const max = maxInitialStamps(fields.cardSize);
+				if (fields.initialStamps > max) {
+					ctx.addIssue({
+						code: "custom",
+						path: ["initialStamps"],
+						message: `Use at most ${max} stamps: a new card is never full.`,
+					});
+				}
+			}),
 	],
 	{ error: "Choose points or stamps." },
 );
@@ -63,6 +73,7 @@ export const PROGRAM_FIELD_NAMES = [
 	"backgroundColor",
 	"kind",
 	"initialPoints",
+	"cardSize",
 	"initialStamps",
 	"stampReward",
 	"stampIcon",

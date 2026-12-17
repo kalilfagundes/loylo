@@ -29,6 +29,10 @@ Built with [TanStack Start](https://tanstack.com/start) on Cloudflare Workers an
 - **Messages**: merchants send a short message to every card of a program, with a preview. It
   shows on the card and notifies customers; the database allows one message per 24 hours and a
   monthly cap set by the deployment.
+- **Stores**: a program's admins add up to 10 store locations, pasted from Google Maps or read
+  from the browser. Near a store, iPhones may suggest the card on the lock screen with the
+  store's text, and Google Wallet may send its own notification. The phone decides whether to
+  show it.
 
 Each wallet is optional: without its configuration, its button does not show.
 
@@ -134,7 +138,9 @@ create a program, open its enrollment link on a phone and add the card to a wall
 and add points: the card updates on the phone.
 
 Large programs: messages and program edits push every Apple device from one request, and each
-push counts against the Worker's subrequest limit.
+push counts against the Worker's subrequest limit. Saving a stamp program also uploads one card
+image per stamp count (up to 21 for a card of 20). Workers Free allows 50 subrequests per
+request; Workers Paid allows 10,000 by default.
 
 Return reminders: a cron trigger (`triggers` in `wrangler.jsonc`) runs every 15 minutes from 13:00
 to 22:45 UTC. Each run reminds the members whose wallet requests fit in

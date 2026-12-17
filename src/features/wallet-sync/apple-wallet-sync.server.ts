@@ -187,6 +187,9 @@ export const appleWalletSync: WalletSync = {
 
 	syncProgramPasses,
 
+	// Stores are in pass.json: every device downloads its passes again.
+	syncProgramLocations: syncProgramPasses,
+
 	// The pass's message field has a change message: when a device downloads
 	// the pass with the new message, Wallet shows it as a notification.
 	sendProgramMessage: syncProgramPasses,

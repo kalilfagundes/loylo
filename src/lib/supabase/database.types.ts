@@ -140,13 +140,13 @@ isOneToOne: false
                   ]
                 },"programs": {
                   Row: {
-                    "background_color": string,"created_at": string,"id": string,"initial_points": number,"initial_stamps": number,"kind": Database["public"]['Enums']["program_kind"],"logo_path": string | null,"name": string,"owner_id": string,"reminder_days": number | null,"reminder_message": string | null,"stamp_icon": string | null,"stamp_images_path": string | null,"stamp_reward": string | null,"updated_at": string,"wallet_message": string | null
+                    "background_color": string,"created_at": string,"id": string,"initial_points": number,"initial_stamps": number,"kind": Database["public"]['Enums']["program_kind"],"locations": NonNullable<Json>,"logo_path": string | null,"name": string,"owner_id": string,"reminder_days": number | null,"reminder_message": string | null,"stamp_card_size": number,"stamp_icon": string | null,"stamp_images_path": string | null,"stamp_reward": string | null,"updated_at": string,"wallet_message": string | null
                   }
                   Insert: {
-                    "background_color": string,"created_at"?: string,"id"?: string,"initial_points"?: number,"initial_stamps"?: number,"kind"?: Database["public"]['Enums']["program_kind"],"logo_path"?: string | null,"name": string,"owner_id"?: string,"reminder_days"?: number | null,"reminder_message"?: string | null,"stamp_icon"?: string | null,"stamp_images_path"?: string | null,"stamp_reward"?: string | null,"updated_at"?: string,"wallet_message"?: string | null
+                    "background_color": string,"created_at"?: string,"id"?: string,"initial_points"?: number,"initial_stamps"?: number,"kind"?: Database["public"]['Enums']["program_kind"],"locations"?: NonNullable<Json>,"logo_path"?: string | null,"name": string,"owner_id"?: string,"reminder_days"?: number | null,"reminder_message"?: string | null,"stamp_card_size"?: number,"stamp_icon"?: string | null,"stamp_images_path"?: string | null,"stamp_reward"?: string | null,"updated_at"?: string,"wallet_message"?: string | null
                   }
                   Update: {
-                    "background_color"?: string,"created_at"?: string,"id"?: string,"initial_points"?: number,"initial_stamps"?: number,"kind"?: Database["public"]['Enums']["program_kind"],"logo_path"?: string | null,"name"?: string,"owner_id"?: string,"reminder_days"?: number | null,"reminder_message"?: string | null,"stamp_icon"?: string | null,"stamp_images_path"?: string | null,"stamp_reward"?: string | null,"updated_at"?: string,"wallet_message"?: string | null
+                    "background_color"?: string,"created_at"?: string,"id"?: string,"initial_points"?: number,"initial_stamps"?: number,"kind"?: Database["public"]['Enums']["program_kind"],"locations"?: NonNullable<Json>,"logo_path"?: string | null,"name"?: string,"owner_id"?: string,"reminder_days"?: number | null,"reminder_message"?: string | null,"stamp_card_size"?: number,"stamp_icon"?: string | null,"stamp_images_path"?: string | null,"stamp_reward"?: string | null,"updated_at"?: string,"wallet_message"?: string | null
                   }
                   Relationships: [
                     

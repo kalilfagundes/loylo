@@ -1,6 +1,10 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import {
+	type ProgramLocation,
+	readProgramLocations,
+} from "#/features/programs/program-locations";
+import {
 	MAX_PROGRAM_IMAGE_BYTES,
 	PROGRAM_IMAGE_NAMES,
 	PROGRAM_IMAGES,
@@ -8,11 +12,11 @@ import {
 	type ProgramKind,
 } from "#/features/programs/programs.schemas";
 import {
-	STAMP_IMAGE_NAMES,
 	STAMP_IMAGE_SIZE,
 	type StampIcon,
 	stampIconSchema,
 	stampImageName,
+	stampImageNames,
 } from "#/features/programs/stamp-card";
 import type { WalletSyncResult } from "#/features/wallet-sync/wallet-sync";
 import { getOptionalGoogleWalletConfig } from "#/lib/config.server";
@@ -31,22 +35,24 @@ type ProgramRow = Pick<
 	| "wallet_message"
 	| "created_at"
 	| "kind"
+	| "stamp_card_size"
 	| "initial_stamps"
 	| "stamp_reward"
 	| "stamp_icon"
 	| "stamp_images_path"
+	| "locations"
 	| "reminder_days"
 	| "reminder_message"
 >;
 export type ProgramImages = Record<ProgramImageName, Uint8Array<ArrayBuffer>>;
-/** The stamp card images, by file name (`stamps-0.png` to `stamps-10.png`). */
+/** The stamp card images, by file name (`stamps-0.png` to `stamps-{card size}.png`). */
 export type StampImages = Record<string, Uint8Array<ArrayBuffer>>;
 
 const BUCKET = "program-assets";
 const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 
 export const PROGRAM_COLUMNS =
-	"id, name, background_color, initial_points, logo_path, wallet_message, created_at, kind, initial_stamps, stamp_reward, stamp_icon, stamp_images_path, reminder_days, reminder_message" as const;
+	"id, name, background_color, initial_points, logo_path, wallet_message, created_at, kind, stamp_card_size, initial_stamps, stamp_reward, stamp_icon, stamp_images_path, locations, reminder_days, reminder_message" as const;
 
 /**
  * With the team row of the signed-in user: filter it on
@@ -68,10 +74,14 @@ export interface ProgramView {
 	walletMessage: string | null;
 	createdAt: string;
 	kind: ProgramKind;
+	/** Stamps that fill a card; chosen on creation. */
+	cardSize: number;
 	initialStamps: number;
 	/** What a full stamp card gives. */
 	stampReward: string | null;
 	stampIcon: StampIcon | null;
+	/** Stores where wallets show the passes. */
+	locations: ProgramLocation[];
 	/** Days without a visit before a return reminder; null when off. */
 	reminderDays: number | null;
 	reminderMessage: string | null;
@@ -97,10 +107,12 @@ export function toProgramView(
 		walletMessage: row.wallet_message,
 		createdAt: row.created_at,
 		kind: row.kind,
+		cardSize: row.stamp_card_size,
 		initialStamps: row.initial_stamps,
 		stampReward: row.stamp_reward,
 		// An icon removed from the catalog shows as none: the form asks again.
 		stampIcon: stampIconSchema.safeParse(row.stamp_icon).data ?? null,
+		locations: readProgramLocations(row.locations),
 		reminderDays: row.reminder_days,
 		reminderMessage: row.reminder_message,
 	};
@@ -194,8 +206,9 @@ export async function readProgramImages(
  */
 export async function readStampImages(
 	formData: FormData,
+	cardSize: number,
 ): Promise<StampImages | null> {
-	const files = STAMP_IMAGE_NAMES.map(
+	const files = stampImageNames(cardSize).map(
 		(name) => [name, formData.get(name)] as const,
 	);
 	if (files.every(([, file]) => file === null)) {
@@ -287,10 +300,11 @@ export async function removeProgramImages(
 export async function removeStampImages(
 	supabase: Supabase,
 	folder: string,
+	cardSize: number,
 ): Promise<void> {
 	const { error } = await supabase.storage
 		.from(BUCKET)
-		.remove(STAMP_IMAGE_NAMES.map((name) => `${folder}/${name}`));
+		.remove(stampImageNames(cardSize).map((name) => `${folder}/${name}`));
 	if (error) {
 		console.error("Could not remove stamp images", folder, error.message);
 	}
@@ -356,6 +370,7 @@ export async function syncGoogleLoyaltyClass(
 		| "logo_path"
 		| "wallet_message"
 		| "stamp_reward"
+		| "locations"
 	>,
 ): Promise<WalletSyncResult> {
 	const config = getOptionalGoogleWalletConfig();
@@ -371,6 +386,7 @@ export async function syncGoogleLoyaltyClass(
 				logoUrl: imageUrl(supabase, row.logo_path, "google-logo.png"),
 				message: row.wallet_message,
 				stampReward: row.stamp_reward,
+				locations: readProgramLocations(row.locations),
 			},
 			config,
 		);

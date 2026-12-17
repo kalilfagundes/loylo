@@ -57,7 +57,7 @@ export async function syncMemberWallets(
 	const { data: member, error } = await supabase
 		.from("members")
 		.select(
-			"points, stamps, reminder, program:programs!inner(kind, stamp_images_path), wallet_passes(id, provider)",
+			"points, stamps, reminder, program:programs!inner(kind, stamp_card_size, stamp_images_path), wallet_passes(id, provider)",
 		)
 		.eq("id", memberId)
 		.maybeSingle();
@@ -105,6 +105,16 @@ export function syncProgramWallets(
 ): Promise<WalletSyncResult> {
 	return syncEachWallet((wallet) =>
 		wallet.syncProgramPasses(supabase, program),
+	);
+}
+
+/** Brings every pass of the program up to date after a change to its stores. */
+export function syncProgramLocationsToWallets(
+	supabase: Supabase,
+	program: ProgramToSync,
+): Promise<WalletSyncResult> {
+	return syncEachWallet((wallet) =>
+		wallet.syncProgramLocations(supabase, program),
 	);
 }
 
