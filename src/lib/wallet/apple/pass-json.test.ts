@@ -52,4 +52,32 @@ describe("buildApplePassJson", () => {
 			{ key: "member", label: "MEMBER", value: "Ada Lovelace" },
 		]);
 	});
+
+	it("notifies a member who has not come back, then keeps the text on the back", () => {
+		const passJson = applePassJsonSchema.parse(
+			buildApplePassJson(
+				{
+					program: {
+						name: "GEN Barber",
+						backgroundColor: "#1d4fd7",
+						message: null,
+					},
+					member: {
+						name: "Ada Lovelace",
+						balance: { kind: "points", points: 40 },
+						reminder: "We miss you at GEN Barber!",
+					},
+					pass,
+				},
+				options,
+			),
+		);
+
+		expect(passJson.storeCard.backFields).toContainEqual({
+			key: "reminder",
+			label: "Reminder",
+			value: "We miss you at GEN Barber!",
+			changeMessage: "%@",
+		});
+	});
 });

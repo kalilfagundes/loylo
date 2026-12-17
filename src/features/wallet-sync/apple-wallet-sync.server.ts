@@ -145,30 +145,38 @@ async function syncProgramPasses(
 	return pushToDevices(supabase, registrations, config);
 }
 
-export const appleWalletSync: WalletSync = {
-	async syncMemberPasses({ passIds }) {
-		const config = getOptionalApplePushConfig();
-		if (!config) {
-			return "skipped";
-		}
+/**
+ * Pushes the devices holding these passes, found in one request. Callers
+ * check first that the passes are theirs to update.
+ */
+export async function pushApplePasses(
+	passIds: string[],
+): Promise<WalletSyncResult> {
+	const config = getOptionalApplePushConfig();
+	if (!config) {
+		return "skipped";
+	}
 
-		const supabase = createAdminClient();
-		const { data, error } = await supabase
-			.from("apple_registrations")
-			.select(
-				"pass_id, device:apple_devices!inner(device_library_identifier, push_token)",
-			)
-			.in("pass_id", passIds);
-		if (error) {
-			console.error(
-				"Could not load the Apple devices",
-				error.code,
-				error.message,
-			);
-			return "failed";
-		}
-		return pushToDevices(supabase, data, config);
-	},
+	const supabase = createAdminClient();
+	const { data, error } = await supabase
+		.from("apple_registrations")
+		.select(
+			"pass_id, device:apple_devices!inner(device_library_identifier, push_token)",
+		)
+		.in("pass_id", passIds);
+	if (error) {
+		console.error(
+			"Could not load the Apple devices",
+			error.code,
+			error.message,
+		);
+		return "failed";
+	}
+	return pushToDevices(supabase, data, config);
+}
+
+export const appleWalletSync: WalletSync = {
+	syncMemberPasses: ({ passIds }) => pushApplePasses(passIds),
 
 	syncProgramPasses,
 

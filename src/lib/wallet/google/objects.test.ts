@@ -4,6 +4,7 @@ import {
 	buildLoyaltyBalance,
 	buildLoyaltyClass,
 	buildLoyaltyObject,
+	buildReminderMessage,
 } from "#/lib/wallet/google/objects";
 
 const options = {
@@ -68,5 +69,27 @@ describe("stamp cards", () => {
 		expect(loyaltyObject.heroImage?.sourceUri.uri).toBe(
 			"https://cdn.example.org/stamps-10.png",
 		);
+	});
+});
+
+describe("buildReminderMessage", () => {
+	it("notifies the holder, then hides the reminder after 30 days", () => {
+		expect(
+			buildReminderMessage(
+				"GEN Barber",
+				"We miss you at GEN Barber!",
+				new Date("2026-12-17T13:00:00Z"),
+			),
+		).toEqual({
+			// One message per reminder: Google refuses an ID already used.
+			id: "reminder-20261217",
+			header: "GEN Barber",
+			body: "We miss you at GEN Barber!",
+			messageType: "TEXT_AND_NOTIFY",
+			displayInterval: {
+				start: { date: "2026-12-17T13:00:00.000Z" },
+				end: { date: "2027-01-16T13:00:00.000Z" },
+			},
+		});
 	});
 });

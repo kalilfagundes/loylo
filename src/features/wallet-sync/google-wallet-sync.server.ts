@@ -24,6 +24,7 @@ import {
 import {
 	buildLoyaltyBalance,
 	buildProgramMessage,
+	type GoogleMessage,
 	toGoogleWalletId,
 } from "#/lib/wallet/google/objects";
 
@@ -107,6 +108,39 @@ async function listStampPasses(
 			return passes;
 		}
 	}
+}
+
+/**
+ * Adds the message to each pass, which notifies its holder. Passes whose
+ * object is not created yet (link never opened) are skipped.
+ */
+export async function sendGooglePassMessage(
+	passIds: string[],
+	message: GoogleMessage,
+): Promise<WalletSyncResult> {
+	const config = getOptionalGoogleWalletConfig();
+	if (!config) {
+		return "skipped";
+	}
+	const client = createGoogleWalletClient(config.serviceAccount);
+	const results = await Promise.all(
+		passIds.map(async (passId): Promise<WalletSyncResult> => {
+			try {
+				await client.addLoyaltyObjectMessage(
+					toGoogleWalletId(config.issuerId, passId),
+					message,
+				);
+				return "synced";
+			} catch (error) {
+				if (error instanceof GoogleWalletApiError && error.status === 404) {
+					return "skipped";
+				}
+				console.error("Google Wallet pass message failed", passId, error);
+				return "failed";
+			}
+		}),
+	);
+	return combineSyncResults(results);
 }
 
 export const googleWalletSync: WalletSync = {

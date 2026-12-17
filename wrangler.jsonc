@@ -3,7 +3,11 @@
   "name": "loylo",
   "compatibility_date": "2026-08-01",
   "compatibility_flags": ["nodejs_compat"],
-  "main": "@tanstack/react-start/server-entry",
+  "main": "./src/server.ts",
+  // Return reminders: every 15 minutes from 13:00 to 22:45 UTC (10:00 to
+  // 19:45 in Brasília), so customers are not notified at night. Each run
+  // reminds REMINDERS_PER_RUN members at most.
+  "triggers": { "crons": ["*/15 13-22 * * *"] },
   // Keeps the variables set in the Cloudflare dashboard on deploy, so their
   // values stay out of the repo.
   "keep_vars": true,

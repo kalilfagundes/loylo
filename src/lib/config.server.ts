@@ -190,6 +190,21 @@ export function getNotificationsConfig() {
 	return { monthlyCap: env.NOTIFICATIONS_MONTHLY_CAP };
 }
 
+const remindersEnvSchema = z.object({
+	// Unset or empty: the default. Each reminded member costs about two
+	// subrequests: raise it on a paid Workers plan.
+	REMINDERS_PER_RUN: z.preprocess(
+		(value) => (value === "" ? undefined : value),
+		z.coerce.number().int().min(1).max(500).default(20),
+	),
+});
+
+/** Return reminders: how many members one run of the scheduled job reminds. */
+export function getRemindersConfig() {
+	const env = parseEnv(remindersEnvSchema, "reminders");
+	return { perRun: env.REMINDERS_PER_RUN };
+}
+
 const emailEnvSchema = z.object({
 	RESEND_API_KEY: z.string().startsWith("re_", "Expected a Resend API key"),
 	// `Name <address@domain>` or a bare address, on a domain verified in Resend.

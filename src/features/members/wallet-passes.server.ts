@@ -79,7 +79,7 @@ function secretsMatch(actual: string, expected: string): boolean {
 }
 
 const PASS_COLUMNS =
-	"id, serial_number, authentication_token, created_at, member:members!inner(first_name, last_name, points, stamps, updated_at, program:programs!inner(id, name, background_color, logo_path, wallet_message, updated_at, kind, stamp_reward, stamp_images_path))" as const;
+	"id, serial_number, authentication_token, created_at, member:members!inner(first_name, last_name, points, stamps, reminder, updated_at, program:programs!inner(id, name, background_color, logo_path, wallet_message, updated_at, kind, stamp_reward, stamp_images_path))" as const;
 
 /**
  * The pass with this serial number, or `null` when it does not exist or the
@@ -184,7 +184,11 @@ export async function createApplePassFile(
 				message: program.wallet_message,
 				stampReward: program.stamp_reward,
 			},
-			member: { name: memberName(pass), balance },
+			member: {
+				name: memberName(pass),
+				balance,
+				reminder: pass.member.reminder,
+			},
 			pass: {
 				serialNumber: pass.serial_number,
 				authenticationToken: pass.authentication_token,

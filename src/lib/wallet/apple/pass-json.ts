@@ -15,6 +15,8 @@ export const applePassInputSchema = z.object({
 	member: z.object({
 		name: z.string().trim().min(1).max(128),
 		balance: passBalanceSchema,
+		/** Return reminder, from when the member went quiet until their next visit. */
+		reminder: z.string().trim().min(1).max(100).nullish(),
 	}),
 	pass: z.object({
 		serialNumber: z.string().min(16).max(64),
@@ -114,6 +116,18 @@ export function buildApplePassJson(
 					value: program.message ?? `Welcome to ${program.name}!`,
 					changeMessage: "%@",
 				},
+				// Added when the member is reminded, which notifies them; removed
+				// at their next visit, which does not.
+				...(member.reminder
+					? [
+							{
+								key: "reminder",
+								label: "Reminder",
+								value: member.reminder,
+								changeMessage: "%@",
+							},
+						]
+					: []),
 			],
 		},
 	};

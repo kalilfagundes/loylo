@@ -182,6 +182,23 @@ export function createGoogleWalletClient(serviceAccount: GoogleServiceAccount) {
 		},
 
 		/**
+		 * Adds a message to one pass; `TEXT_AND_NOTIFY` also notifies its
+		 * holder, at most 3 times every 24 hours.
+		 */
+		async addLoyaltyObjectMessage(
+			objectId: string,
+			message: GoogleMessage,
+		): Promise<void> {
+			await expectOk(
+				await request(
+					"POST",
+					`/loyaltyObject/${encodeURIComponent(objectId)}/addMessage`,
+					{ message },
+				),
+			);
+		},
+
+		/**
 		 * Link that adds existing objects to the user's Google Wallet. Objects
 		 * are referenced by ID, which keeps the URL short.
 		 */
