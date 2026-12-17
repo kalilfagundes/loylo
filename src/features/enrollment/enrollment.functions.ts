@@ -44,6 +44,7 @@ export const getPublicProgram = createServerFn({ method: "GET" })
 				backgroundColor: program.backgroundColor,
 				kind: program.kind,
 				initialPoints: program.initialPoints,
+				cardSize: program.cardSize,
 				initialStamps: program.initialStamps,
 				stampReward: program.stampReward,
 				logoUrl: program.logoUrl,

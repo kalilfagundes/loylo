@@ -3,17 +3,19 @@ import { Link } from "@tanstack/react-router";
 import { WalletStateBadge } from "#/features/members/components/wallet-state-badge";
 import type { MemberListItem } from "#/features/members/members.server";
 import type { ProgramKind } from "#/features/programs/programs.schemas";
-import { STAMPS_PER_CARD } from "#/features/programs/stamp-card";
 import { formatStampBalance } from "#/lib/wallet/balance";
 import { Spinner } from "@/components/ui/spinner";
 
 export function MemberList({
 	programId,
 	kind,
+	cardSize,
 	members,
 }: {
 	programId: string;
 	kind: ProgramKind;
+	/** Stamps that fill a card, for stamp programs. */
+	cardSize: number;
 	members: MemberListItem[];
 }) {
 	return (
@@ -39,7 +41,7 @@ export function MemberList({
 						<span className="flex shrink-0 flex-col items-end">
 							<span className="font-semibold text-lg tabular-nums">
 								{kind === "stamps"
-									? formatStampBalance(member.stamps, STAMPS_PER_CARD)
+									? formatStampBalance(member.stamps, cardSize)
 									: member.points}
 							</span>
 							<span className="text-muted-foreground text-xs">{kind}</span>

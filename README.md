@@ -133,7 +133,9 @@ create a program, open its enrollment link on a phone and add the card to a wall
 and add points: the card updates on the phone.
 
 Large programs: messages and program edits push every Apple device from one request, and each
-push counts against the Worker's subrequest limit.
+push counts against the Worker's subrequest limit. Saving a stamp program also uploads one card
+image per stamp count (up to 21 for a card of 20). Workers Free allows 50 subrequests per
+request; Workers Paid allows 10,000 by default.
 
 ## Local development
 
