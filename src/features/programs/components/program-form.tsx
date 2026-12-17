@@ -6,10 +6,12 @@ import {
 	programFieldsSchema,
 } from "#/features/programs/programs.schemas";
 import {
-	MAX_INITIAL_STAMPS,
+	DEFAULT_STAMP_CARD_SIZE,
+	MAX_STAMP_CARD_SIZE,
+	MIN_STAMP_CARD_SIZE,
+	maxInitialStamps,
 	STAMP_ICON_KEYS,
 	STAMP_ICONS,
-	STAMPS_PER_CARD,
 	type StampIcon,
 } from "#/features/programs/stamp-card";
 import { renderStampImages } from "#/features/programs/stamp-images";
@@ -34,6 +36,7 @@ export interface ProgramFormValues {
 	backgroundColor: string;
 	kind: ProgramKind;
 	initialPoints: number;
+	cardSize: number;
 	initialStamps: number;
 	stampReward: string | null;
 	stampIcon: StampIcon | null;
@@ -45,6 +48,7 @@ const EMPTY_VALUES: ProgramFormValues = {
 	backgroundColor: "#1d4fd7",
 	kind: "points",
 	initialPoints: 0,
+	cardSize: DEFAULT_STAMP_CARD_SIZE,
 	initialStamps: 0,
 	stampReward: null,
 	stampIcon: null,
@@ -64,9 +68,17 @@ const KIND_OPTIONS: {
 	{
 		value: "stamps",
 		label: "Stamps",
-		description: `${STAMPS_PER_CARD} stamps fill a card that gives a reward.`,
+		description: "A full card of stamps gives a reward.",
 	},
 ];
+
+/** What the preview and labels use while the card size field is being typed. */
+function previewCardSize(value: string): number {
+	const size = Number.parseInt(value, 10);
+	return Number.isNaN(size)
+		? DEFAULT_STAMP_CARD_SIZE
+		: Math.min(Math.max(size, MIN_STAMP_CARD_SIZE), MAX_STAMP_CARD_SIZE);
+}
 
 /** Same look as the pricing period switch. */
 const SEGMENT_CLASS =
@@ -75,8 +87,8 @@ const SEGMENT_CLASS =
 /**
  * Program fields with a live pass preview. Sends a FormData with the fields
  * and, when a logo was chosen, the images generated from it; for a stamp card,
- * also its images. The kind is only
- * chosen on creation (`kindEditable`).
+ * also its images. The kind and the stamp card size are only chosen on
+ * creation (`kindEditable`).
  */
 export function ProgramForm({
 	initialValues = EMPTY_VALUES,
@@ -99,6 +111,8 @@ export function ProgramForm({
 	const [initialPoints, setInitialPoints] = useState(
 		String(initialValues.initialPoints),
 	);
+	const [cardSize, setCardSize] = useState(String(initialValues.cardSize));
+	const size = previewCardSize(cardSize);
 	const [initialStamps, setInitialStamps] = useState(
 		String(initialValues.initialStamps),
 	);
@@ -130,6 +144,7 @@ export function ProgramForm({
 		if (fields.kind === "points") {
 			formData.set("initialPoints", String(fields.initialPoints));
 		} else {
+			formData.set("cardSize", String(fields.cardSize));
 			formData.set("initialStamps", String(fields.initialStamps));
 			formData.set("stampReward", fields.stampReward);
 			formData.set("stampIcon", fields.stampIcon);
@@ -148,6 +163,7 @@ export function ProgramForm({
 			const images = await renderStampImages({
 				backgroundColor: fields.backgroundColor,
 				icon: fields.stampIcon,
+				cardSize: fields.cardSize,
 			});
 			for (const [imageName, blob] of Object.entries(images)) {
 				formData.set(imageName, blob, imageName);
@@ -234,9 +250,26 @@ export function ProgramForm({
 						/>
 					) : (
 						<>
+							{kindEditable ? (
+								<FormField
+									name="cardSize"
+									label="Stamps per card"
+									description={`Between ${MIN_STAMP_CARD_SIZE} and ${MAX_STAMP_CARD_SIZE}. This cannot be changed once the program is created.`}
+									type="number"
+									min={MIN_STAMP_CARD_SIZE}
+									max={MAX_STAMP_CARD_SIZE}
+									step={1}
+									inputMode="numeric"
+									value={cardSize}
+									onChange={(event) => setCardSize(event.target.value)}
+									error={form.fieldErrors.cardSize}
+								/>
+							) : (
+								<input type="hidden" name="cardSize" value={cardSize} />
+							)}
 							<FormField
 								name="stampReward"
-								label={`Reward for ${STAMPS_PER_CARD} stamps`}
+								label={`Reward for ${size} stamps`}
 								placeholder="A free coffee"
 								maxLength={40}
 								value={stampReward}
@@ -253,7 +286,7 @@ export function ProgramForm({
 								label="Welcome stamps"
 								type="number"
 								min={0}
-								max={MAX_INITIAL_STAMPS}
+								max={maxInitialStamps(size)}
 								step={1}
 								inputMode="numeric"
 								value={initialStamps}
@@ -291,8 +324,9 @@ export function ProgramForm({
 						? {
 								stamps: Math.min(
 									Math.max(Number.parseInt(initialStamps, 10) || 0, 0),
-									MAX_INITIAL_STAMPS,
+									maxInitialStamps(size),
 								),
+								cardSize: size,
 								icon: stampIcon,
 								reward: stampReward,
 							}

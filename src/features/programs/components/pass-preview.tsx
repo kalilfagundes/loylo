@@ -1,14 +1,12 @@
 import { StampCardCanvas } from "#/features/programs/components/stamp-card-canvas";
-import {
-	STAMPS_PER_CARD,
-	type StampIcon,
-} from "#/features/programs/stamp-card";
+import type { StampIcon } from "#/features/programs/stamp-card";
 import { hexColorSchema, pickForegroundColor } from "#/lib/colors";
 import { formatStampBalance } from "#/lib/wallet/balance";
 
 /** A stamp card's balance and design, for the preview. */
 export interface StampsPreview {
 	stamps: number;
+	cardSize: number;
 	icon: StampIcon;
 	reward: string;
 }
@@ -59,14 +57,18 @@ export function PassPreview({
 			{stamps ? (
 				<div className="flex flex-col gap-3">
 					<StampCardCanvas
-						design={{ backgroundColor: background, icon: stamps.icon }}
+						design={{
+							backgroundColor: background,
+							icon: stamps.icon,
+							cardSize: stamps.cardSize,
+						}}
 						stamps={stamps.stamps}
 						className="-mx-4 w-[calc(100%+2rem)] max-w-none"
 					/>
 					<div className="flex gap-6">
 						<div>
 							<div className={labelClass}>Stamps</div>
-							<div>{formatStampBalance(stamps.stamps, STAMPS_PER_CARD)}</div>
+							<div>{formatStampBalance(stamps.stamps, stamps.cardSize)}</div>
 						</div>
 						<div className="min-w-0">
 							<div className={labelClass}>Reward</div>

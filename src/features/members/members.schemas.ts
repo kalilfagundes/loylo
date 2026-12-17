@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { emailSchema } from "#/features/auth/auth.schemas";
-import { STAMPS_PER_CARD } from "#/features/programs/stamp-card";
+import { MAX_STAMP_CARD_SIZE } from "#/features/programs/stamp-card";
 
 export const WALLET_PROVIDERS = ["apple", "google"] as const;
 
@@ -118,7 +118,10 @@ export const stampsChangeFieldsSchema = z.object({
 		.number({ error: "Enter a number of stamps." })
 		.int("Enter a whole number.")
 		.min(1, "Enter at least 1 stamp.")
-		.max(STAMPS_PER_CARD, `Use at most ${STAMPS_PER_CARD} stamps at once.`),
+		.max(
+			MAX_STAMP_CARD_SIZE,
+			`Use at most ${MAX_STAMP_CARD_SIZE} stamps at once.`,
+		),
 	direction: z.enum(STAMPS_DIRECTIONS, { error: "Choose add or remove." }),
 });
 

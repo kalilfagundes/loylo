@@ -1,9 +1,9 @@
 import type { ProgramKind } from "#/features/programs/programs.schemas";
-import { STAMPS_PER_CARD } from "#/features/programs/stamp-card";
 
 interface WelcomeProgram {
 	kind: ProgramKind;
 	initialPoints: number;
+	cardSize: number;
 	initialStamps: number;
 	stampReward: string | null;
 }
@@ -25,7 +25,7 @@ export function welcomeText(
 			? `${who} start with ${plural(program.initialPoints, "point")}.`
 			: "";
 	}
-	const reward = `Collect ${STAMPS_PER_CARD} stamps for ${program.stampReward ?? "a reward"}.`;
+	const reward = `Collect ${program.cardSize} stamps for ${program.stampReward ?? "a reward"}.`;
 	return program.initialStamps > 0
 		? `${reward} ${who} start with ${plural(program.initialStamps, "stamp")}.`
 		: reward;

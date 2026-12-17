@@ -79,7 +79,7 @@ function secretsMatch(actual: string, expected: string): boolean {
 }
 
 const PASS_COLUMNS =
-	"id, serial_number, authentication_token, created_at, member:members!inner(first_name, last_name, points, stamps, updated_at, program:programs!inner(id, name, background_color, logo_path, wallet_message, updated_at, kind, stamp_reward, stamp_images_path))" as const;
+	"id, serial_number, authentication_token, created_at, member:members!inner(first_name, last_name, points, stamps, updated_at, program:programs!inner(id, name, background_color, logo_path, wallet_message, updated_at, kind, stamp_reward, stamp_card_size, stamp_images_path))" as const;
 
 /**
  * The pass with this serial number, or `null` when it does not exist or the

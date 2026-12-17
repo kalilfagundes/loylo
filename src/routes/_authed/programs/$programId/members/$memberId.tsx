@@ -47,7 +47,6 @@ import type {
 	WalletState,
 } from "#/features/members/members.server";
 import type { TeamProgramView } from "#/features/programs/programs.server";
-import { STAMPS_PER_CARD } from "#/features/programs/stamp-card";
 import type { WalletSyncResult } from "#/features/wallet-sync/wallet-sync";
 import { formatStampBalance } from "#/lib/wallet/balance";
 import { FormAlert } from "@/components/form-alert";
@@ -260,14 +259,14 @@ function StampsBalance({
 	const addStampsFn = useServerFn(addStamps);
 	/** The member whose wallet cards missed the last stamps change. */
 	const [syncFailedFor, setSyncFailedFor] = useState<string | null>(null);
-	const full = member.stamps === STAMPS_PER_CARD;
+	const full = member.stamps === program.cardSize;
 
 	return (
 		<section className="flex w-full max-w-md flex-col gap-4 rounded-2xl border bg-surface p-4">
 			<div className="flex flex-col gap-3">
 				<span className="text-muted-foreground text-sm">Stamp card</span>
 				<div className="font-semibold text-4xl tabular-nums">
-					{formatStampBalance(member.stamps, STAMPS_PER_CARD)}{" "}
+					{formatStampBalance(member.stamps, program.cardSize)}{" "}
 					<span className="font-normal text-base text-muted-foreground">
 						stamps
 					</span>
@@ -289,6 +288,7 @@ function StampsBalance({
 			) : null}
 			<StampsForm
 				stamps={member.stamps}
+				cardSize={program.cardSize}
 				onSubmit={async ({ stamps, direction }) => {
 					setSyncFailedFor(null);
 					const result = await addStampsFn({
@@ -296,7 +296,7 @@ function StampsBalance({
 					});
 					await router.invalidate({ sync: true });
 					setSyncFailedFor(result.walletSync === "failed" ? member.id : null);
-					const card = formatStampBalance(result.stamps, STAMPS_PER_CARD);
+					const card = formatStampBalance(result.stamps, program.cardSize);
 					toast.add({
 						type: "success",
 						title: result.rewardGiven
@@ -694,7 +694,7 @@ function History({
 	until: string | null;
 }) {
 	const { before } = Route.useSearch();
-	const ledger = programRoute.useLoaderData().kind;
+	const { kind: ledger, cardSize } = programRoute.useLoaderData();
 	const entries = historyEntries(passes, transactions, nextBefore, until);
 
 	if (entries.length === 0) {
@@ -711,6 +711,7 @@ function History({
 						}
 						entry={entry}
 						ledger={ledger}
+						cardSize={cardSize}
 					/>
 				))}
 			</ul>
@@ -774,9 +775,12 @@ function HistorySkeleton() {
 function HistoryRow({
 	entry,
 	ledger,
+	cardSize,
 }: {
 	entry: HistoryEntry;
 	ledger: Ledger;
+	/** Stamps that fill a card, for stamp programs. */
+	cardSize: number;
 }) {
 	const { label, icon: Icon, tint } = entryLook(entry, ledger);
 	const transaction = entry.kind === "transaction" ? entry.transaction : null;
@@ -814,7 +818,7 @@ function HistoryRow({
 					</span>
 					<span className="mt-0.5 text-muted-foreground text-xs">
 						{ledger === "stamps"
-							? `Card ${formatStampBalance(transaction.balanceAfter, STAMPS_PER_CARD)}`
+							? `Card ${formatStampBalance(transaction.balanceAfter, cardSize)}`
 							: `Balance ${transaction.balanceAfter}`}
 					</span>
 				</span>
